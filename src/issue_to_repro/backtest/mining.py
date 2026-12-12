@@ -1,16 +1,20 @@
 """Find past bug fixes in a repository's git history.
 
 A usable case is a non-merge commit whose message closes exactly one issue ("Fixes #123") and
-that changes both source and test files. Its parent is the buggy base; the commit itself is the
+that changes both source and test files. Many projects squash-merge pull requests, so the commit
+names only its pull request ("Fix x (#456)") and the pull request's text closes the issue; a
+caller can pass `resolve_pr` to follow that link. Its parent is the buggy base; the commit itself is the
 fix, and the tests it adds are the ground truth for whether a reproduction is genuine.
 """
 
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 ISSUE_REF = re.compile(r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s*:?\s+#(\d+)", re.IGNORECASE)
+PR_REF = re.compile(r"\(#(\d+)\)\s*$")  # a squash merge's subject ends with its pull request
 TEST_PREFIXES = ("tests/", "test/")
 NON_SOURCE_PREFIXES = ("docs/", ".github/", "CHANGES", "CHANGELOG", "README")
 SOURCE_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
@@ -30,8 +34,16 @@ class FixCommit:
     test_files: tuple[str, ...]
 
 
-def find_fix_commits(repo_dir: str | Path, since: str = "2019-01-01") -> list[FixCommit]:
-    """Return one fix commit per issue (the earliest), oldest first."""
+def find_fix_commits(
+    repo_dir: str | Path,
+    since: str = "2019-01-01",
+    resolve_pr: Callable[[int], int | None] | None = None,
+) -> list[FixCommit]:
+    """Return one fix commit per issue (the earliest), oldest first.
+
+    `resolve_pr` maps a pull request number to the one issue it closes, or None; it is asked only
+    about commits that close no issue themselves and change both source and test files.
+    """
     log = _git(
         repo_dir,
         "log",
@@ -45,15 +57,23 @@ def find_fix_commits(repo_dir: str | Path, since: str = "2019-01-01") -> list[Fi
         if not record.strip():
             continue
         sha, parents, committed_at, subject, body = record.strip("\n").split(FIELD_SEP)
+        if len(parents.split()) != 1:
+            continue  # a merge: no single buggy base
         issues = {int(n) for n in ISSUE_REF.findall(f"{subject}\n{body}")}
-        if len(issues) != 1 or len(parents.split()) != 1:
-            continue  # ambiguous (several issues) or a merge: no single buggy base
-        issue = issues.pop()
-        if issue in found:
-            continue  # cherry-picks and follow-ups: keep the first fix
+        pr = PR_REF.search(subject) if not issues and resolve_pr else None
+        if len(issues) != 1 and not pr:
+            continue  # ambiguous (several issues) or no issue at all
         source, tests = split_changed_files(_changed_files(repo_dir, sha))
-        if source and tests:
-            found[issue] = FixCommit(issue, sha, parents, committed_at, subject, source, tests)
+        if not (source and tests):
+            continue
+        issue = (
+            issues.pop()
+            if issues
+            else (resolve_pr(int(pr.group(1))) if pr and resolve_pr else None)
+        )
+        if issue is None or issue in found:
+            continue  # no linked issue, or a cherry-pick or follow-up: keep the first fix
+        found[issue] = FixCommit(issue, sha, parents, committed_at, subject, source, tests)
     return list(found.values())
 
 

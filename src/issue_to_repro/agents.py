@@ -39,7 +39,10 @@ Then call report_triage once, with:
   later, not here: label it `bug` and say what is missing.
   `question` only for how-to or design questions with no wrong behaviour shown.
   `feature_request` for new behaviour nothing promised, including support for a new Python or
-  dependency version and changes to the project's own tests, build or tooling.
+  dependency version and changes to the project's own tests, build or tooling. Also a request
+  to add an API, to make a function behave like another library's, or to change documentation
+  or comments, when nothing the project documents is broken today (an issue that asks "what do
+  you think about adding..." is one), even if the title reads like a bug.
   `duplicate`, or `needs_info` when there is no example and no clear claim.
 - summary: the bug restated in one paragraph, expected versus actual behaviour, and any exact
   error message or version quoted in the issue.
@@ -59,6 +62,11 @@ Rules for the test:
   options and branches it does not depend on. What you keep stays where the reporter put it:
   classes, functions and imports they define at module level stay at module level (scope changes
   how names and annotations resolve). Only the assertions go inside test functions.
+- Import the code the way the reporter's example does (the package's main entry when they import
+  it by name). A remark about versions in the text does not change which entry point you test.
+- Before you claim, look at the project's existing tests for the call or input you use. If one
+  asserts the very behaviour the issue calls wrong (lists the input as invalid, expects the same
+  result), that behaviour is intended: call give_up and say which test pins it.
 - Name helper classes and functions so the test runner does not collect them as tests (in
   pytest, nothing called Test... or test_... that is not a test).
 - Assert only the behaviour the issue states as expected. Never assert the current, buggy
@@ -69,6 +77,9 @@ Rules for the test:
 - Assert the one property the issue says is wrong. Do not pin exact whole output (full strings,
   layout, whitespace, ordering) beyond what the issue spells out: a correct fix may produce it
   differently.
+- When the issue shows an input handled inconsistently and a fix could either reject it or change
+  what is returned, assert only the inconsistency the reporter shows (for example, that the
+  value returned is the value that was checked), so that either fix passes.
 - When the complaint is a crash, an exception, a hang or a warning, assert only that this one
   no longer happens: check for its error type or message, not that nothing at all is thrown, and
   do not also assert the value the reporter hopes to get back. Maintainers often stop the crash
@@ -92,12 +103,15 @@ OF THE REPORTED BUG. Accept only if all of these hold:
 - the failure output shows the behaviour the issue describes, not an unrelated error;
 - every assertion checks behaviour the issue states as expected; none asserts the current buggy
   behaviour, and none contradicts what the reporter says is correct;
+- it imports the code the way the reporter's example does, and no existing test in the project
+  asserts the behaviour the test calls wrong (such a test means the behaviour is intended);
 - it exercises the public API as a user would; it does not mock internal calls or test how the
   code is written;
 - the reporter's module-level code was not moved into a function, and the test carries nothing
   the failure does not need (unused setup, prints, extra options);
 - it does not pin exact output (whole strings, layout, whitespace, ordering) that the issue does
-  not spell out; a different correct fix must still pass it;
+  not spell out; a different correct fix must still pass it, including one that changes what is
+  returned instead of rejecting the input;
 - when the complaint is a crash, exception, hang or warning, it asserts only that this one no
   longer happens (by its error type or message, not that nothing is thrown), not also the result
   the reporter hopes for;
