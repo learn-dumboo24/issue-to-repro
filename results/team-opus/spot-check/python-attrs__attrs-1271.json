@@ -1,0 +1,1 @@
+{"case": "python-attrs/attrs#1271", "verdict": "correct", "reason": "Both tests exercise make_class() populating __annotations__ and resolve_types() resolving them via the public API, matching the issue's proposed tests and the maintainers' committed tests nearly verbatim; they fail before the fix and pass after.", "edit": ""}

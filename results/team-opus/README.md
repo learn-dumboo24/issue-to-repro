@@ -37,7 +37,7 @@ the rendered comment.
 
 | Bar | Target | Result (final rules) | Met? |
 |---|---|---|---|
-| 1. Trust | 95% of claimed tests are correct | 70 of 72 (97%) confirmed by the real fix | Yes, on this sample; human review still to do |
+| 1. Trust | 95% of claimed tests are correct | 70 of 72 (97%) confirmed by the real fix; on a review of 20 of them, 16 committable as written and all 20 test the right bug ([spot check](spot-check.md)) | Confirmed by the fix, yes; "as written" not yet; human review still to do |
 | 2. Reach | 60% of reproducible bugs, 8+ repositories | 70 of 106 issues (66%), 70 of 80 triaged bugs (88%), 9 repositories | Yes |
 | 3. Zero setup | 90% of Python projects with no config | 106 of 106 checkouts built and ran a test with no config | Yes |
 | 4. Useful when it fails | Report names the code and what is missing | 34 of 34 issues with no test claimed (run 1: 40 of 40) | Yes, by an automatic check; human review still to do |

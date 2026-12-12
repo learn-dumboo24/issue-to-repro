@@ -1,0 +1,1 @@
+{"case": "marshmallow-code/marshmallow#1506", "verdict": "correct", "reason": "Both tests reproduce the issue's exact example through the public load/loads API with unknown=INCLUDE and assert the dotted keys come back unchanged, which is exactly what the fix (ret_d[key] = value instead of set_value) delivers. Nothing is asserted beyond what the issue asks for.", "edit": ""}

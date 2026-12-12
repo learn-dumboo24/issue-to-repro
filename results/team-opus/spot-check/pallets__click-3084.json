@@ -1,0 +1,1 @@
+{"case": "pallets/click#3084", "verdict": "correct", "reason": "It invokes the issue's exact example through CliRunner with a bare --name and asserts exit code 0 and 'Hello, Flag!', matching the maintainers' own regression test essentially line for line.", "edit": ""}

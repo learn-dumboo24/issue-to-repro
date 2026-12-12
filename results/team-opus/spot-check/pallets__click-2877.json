@@ -1,0 +1,1 @@
+{"case": "pallets/click#2877", "verdict": "correct", "reason": "It runs the issue's exact repro (Path(allow_dash=True).convert on a str) in a subprocess under -bb, which is the only way to surface the BytesWarning, and asserts a clean exit, so it fails before the fix and passes after for exactly the reported reason.", "edit": ""}

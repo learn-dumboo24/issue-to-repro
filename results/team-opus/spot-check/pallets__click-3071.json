@@ -1,0 +1,1 @@
+{"case": "pallets/click#3071", "verdict": "correct", "reason": "The test reproduces the issue's exact script through CliRunner and asserts the expected 'green' output when --green (default=True) is declared after --red, which is the order-sensitive failure the issue reports and the fix resolves. It asserts nothing beyond what the issue asks for.", "edit": ""}
