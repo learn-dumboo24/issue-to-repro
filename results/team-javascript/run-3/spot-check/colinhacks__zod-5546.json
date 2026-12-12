@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#5546", "verdict": "correct", "reason": "The issue is purely about the type signature of string().includes not accepting a string message, and the test asserts exactly that through the public API with a type-level check that fails before the fix and passes after. It asserts nothing beyond what the issue asks for.", "edit": ""}

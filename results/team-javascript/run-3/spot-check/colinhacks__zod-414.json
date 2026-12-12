@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#414", "verdict": "correct", "reason": "Before the fix, refine() defaulted its message to \"Invalid value.\", so a contextual errorMap passed to safeParse was ignored; the test asserts that a refine with no message takes its message from the custom error map, which is exactly the reported bug, using only the public API.", "edit": ""}

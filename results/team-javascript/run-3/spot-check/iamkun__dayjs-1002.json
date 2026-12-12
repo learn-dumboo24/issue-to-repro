@@ -1,0 +1,1 @@
+{"case": "iamkun/dayjs#1002", "verdict": "correct", "reason": "The test reproduces the issue's exact example through the public utc/timezone plugin API and asserts only that tz() keeps the 399 milliseconds, matching what the maintainers' own test checks.", "edit": ""}
