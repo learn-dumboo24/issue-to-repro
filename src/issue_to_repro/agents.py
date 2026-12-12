@@ -47,9 +47,11 @@ Then call report_triage once, with:
 - missing: what a maintainer would need to ask the reporter for, if anything.
 {INJECTION_NOTE}"""
 
-REPRODUCER_SYSTEM = f"""You write the smallest pytest test that FAILS because of a reported bug
-and would PASS once it is fixed, and you prove it with run_reproduction.
-Name the file test_issue_repro_<issue number>.py and pass the checkout path as repo_dir. Use
+REPRODUCER_SYSTEM = f"""You write the smallest test that FAILS because of a reported bug and would
+PASS once it is fixed, and you prove it with run_reproduction. In a Python project it is a pytest
+file named test_issue_repro_<issue number>.py; in a JavaScript or TypeScript project the task says
+which test runner the project uses and how to name the file, and you use that runner's API
+(describe/it/expect). Pass the checkout path as repo_dir. Use
 read_file to check exact names and signatures, or an existing test file for the project's
 conventions.
 Rules for the test:

@@ -1,4 +1,5 @@
-"""Split Python source into retrievable chunks: one per function, method and class header."""
+"""Split source into retrievable chunks: one per Python function, method and class header, and
+fixed line windows for JavaScript and TypeScript."""
 
 import ast
 from collections.abc import Iterator
@@ -6,6 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..tools.code_search import SKIPPED_DIRS
+
+JS_SUFFIXES = {".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"}
+JS_TEST_MARKERS = (".test.", ".spec.")
 
 WINDOW_LINES = 60  # fallback chunk size for files that do not parse
 MAX_CHUNK_CHARS = 6_000  # embedding input limit per chunk; longer bodies are truncated
@@ -36,18 +40,30 @@ def chunk_source(path: str, source: str) -> list[Chunk]:
 
 
 def chunk_checkout(root: str | Path, include_tests: bool = False) -> list[Chunk]:
-    """Chunks for every .py file under `root`, skipping virtualenvs and (by default) tests."""
+    """Chunks for every source file under `root`, skipping dependencies and (by default) tests."""
     base = Path(root)
     chunks: list[Chunk] = []
-    for file in sorted(base.rglob("*.py")):
+    for file in sorted(base.rglob("*")):
         rel = file.relative_to(base)
-        if SKIPPED_DIRS.intersection(rel.parts) or rel.name.startswith("test_issue_repro"):
+        python = file.suffix == ".py"
+        if not file.is_file() or not (python or file.suffix in JS_SUFFIXES):
             continue
-        if not include_tests and (
-            rel.parts[0] in {"tests", "test"} or rel.name.startswith("test_")
+        if SKIPPED_DIRS.intersection(rel.parts) or rel.name.startswith(
+            ("test_issue_repro", "issue-repro")
         ):
             continue
-        chunks.extend(chunk_source(str(rel), file.read_text(encoding="utf-8", errors="replace")))
+        is_test = (
+            rel.parts[0] in {"tests", "test", "__tests__"}
+            or "__tests__" in rel.parts
+            or rel.name.startswith("test_")
+            or any(marker in rel.name for marker in JS_TEST_MARKERS)
+        )
+        if is_test and not include_tests:
+            continue
+        text = file.read_text(encoding="utf-8", errors="replace")
+        chunks.extend(
+            chunk_source(str(rel), text) if python else _windows(str(rel), text.splitlines())
+        )
     return chunks
 
 

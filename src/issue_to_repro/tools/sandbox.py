@@ -12,12 +12,15 @@ from pathlib import Path
 from typing import Any
 
 from ..config import get_settings
+from . import node
 from .isolation import (
     HOST_TIMEOUT_GRACE_S,
     TIMEOUT_EXIT_CODES,
     checkout_python,
     container_name,
     docker_command,
+    node_binary,
+    node_docker_command,
     pytest_command,
 )
 from .workspace import resolve_checkout
@@ -89,17 +92,24 @@ def combine(outcomes: list[RunOutcome]) -> Verdict:
     return Verdict.FLAKY
 
 
+def test_name_rule(root: Path) -> tuple[re.Pattern[str], str]:
+    """The file-name rule for reproduction tests in this checkout, and how to say it."""
+    if node.is_node_checkout(root):
+        return node.TEST_NAME, "issue-repro*.test.js or issue-repro*.test.ts"
+    return TEST_NAME, "test_issue_repro*.py"
+
+
 def run_reproduction(repo_dir: str, test_relpath: str, test_code: str) -> dict[str, Any]:
     """Write `test_code` to `test_relpath` in the checkout, run it N times, return the verdict.
 
-    `test_relpath` must be a repo-relative file named test_issue_repro*.py.
+    `test_relpath` must be a repo-relative file named test_issue_repro*.py (Python) or
+    issue-repro*.test.js / .ts (JavaScript and TypeScript).
     """
     root = resolve_checkout(repo_dir)
     target = (root / test_relpath).resolve()
-    if root not in target.parents or not TEST_NAME.match(target.name):
-        raise ValueError(
-            "test_relpath must be a file named test_issue_repro*.py inside the checkout"
-        )
+    pattern, described = test_name_rule(root)
+    if root not in target.parents or not pattern.match(target.name):
+        raise ValueError(f"test_relpath must be a file named {described} inside the checkout")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(test_code, encoding="utf-8")
     return _run_repeatedly(root, target)
@@ -109,10 +119,9 @@ def rerun_test(repo_dir: str, test_relpath: str) -> dict[str, Any]:
     """Run an existing reproduction test again (e.g. after applying the real fix)."""
     root = resolve_checkout(repo_dir)
     target = (root / test_relpath).resolve()
-    if root not in target.parents or not TEST_NAME.match(target.name) or not target.is_file():
-        raise ValueError(
-            f"{test_relpath!r} is not an existing test_issue_repro*.py in the checkout"
-        )
+    pattern, described = test_name_rule(root)
+    if root not in target.parents or not pattern.match(target.name) or not target.is_file():
+        raise ValueError(f"{test_relpath!r} is not an existing {described} in the checkout")
     return _run_repeatedly(root, target)
 
 
@@ -145,6 +154,8 @@ def _run_repeatedly(root: Path, target: Path) -> dict[str, Any]:
 
 
 def _run_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str]:
+    if node.is_node_checkout(root):
+        return _run_node_once(root, target, timeout_s)
     settings = get_settings()
     if settings.sandbox == "docker":
         name = container_name()
@@ -178,6 +189,55 @@ def _run_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str
     if name and done.returncode in TIMEOUT_EXIT_CODES:
         return RunOutcome.TIMEOUT, output + f"\n[timed out after {timeout_s}s in the sandbox]"
     return classify_run(done.returncode, output), output
+
+
+def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str]:
+    settings = get_settings()
+    fw = node.framework(root)
+    if fw is None:
+        return (
+            RunOutcome.ERROR,
+            "no vitest or jest in package.json: this project's tests are not supported",
+        )
+    entry = str(node.framework_entry(root, fw).relative_to(root))
+    relpath = str(target.relative_to(root))
+    inner = [node_binary(root), entry, *node.test_arguments(fw, relpath)]
+    name = None
+    if settings.sandbox == "docker":
+        name = container_name()
+        command = node_docker_command(root, inner, settings, name, timeout_s)
+        host_timeout = timeout_s + HOST_TIMEOUT_GRACE_S
+    else:
+        command, host_timeout = inner, timeout_s
+    try:
+        done = subprocess.run(
+            command,
+            check=False,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=host_timeout,
+            env={**os.environ, "CI": "true", "FORCE_COLOR": "0", "NO_COLOR": "1"},
+        )
+    except subprocess.TimeoutExpired as exc:
+        partial = exc.stdout or ""
+        if isinstance(partial, bytes):
+            partial = partial.decode(errors="replace")
+        if name:
+            partial += _remove_container(name)
+        return RunOutcome.TIMEOUT, partial + f"\n[timed out after {host_timeout}s]"
+    output = done.stdout + "\n" + done.stderr
+    if name and done.returncode in TIMEOUT_EXIT_CODES:
+        return RunOutcome.TIMEOUT, output + f"\n[timed out after {timeout_s}s in the sandbox]"
+    outcome = RunOutcome(node.classify(done.returncode, output))
+    return outcome, node.failure_summary(output) + _stderr_tail(done.stderr, outcome)
+
+
+def _stderr_tail(stderr: str, outcome: RunOutcome) -> str:
+    """For a run that broke, the end of stderr says why (a config or import error)."""
+    if outcome in (RunOutcome.INVALID, RunOutcome.ERROR) and stderr.strip():
+        return "\n--- stderr ---\n" + stderr[-1_500:]
+    return ""
 
 
 def _remove_container(name: str) -> str:

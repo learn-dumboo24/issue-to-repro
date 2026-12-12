@@ -13,6 +13,8 @@ from pathlib import Path
 ISSUE_REF = re.compile(r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s*:?\s+#(\d+)", re.IGNORECASE)
 TEST_PREFIXES = ("tests/", "test/")
 NON_SOURCE_PREFIXES = ("docs/", ".github/", "CHANGES", "CHANGELOG", "README")
+SOURCE_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
+JS_TEST_FILE = re.compile(r"\.(test|spec)\.[cm]?[jt]sx?$")
 RECORD_SEP, FIELD_SEP = "\x1e", "\x00"
 LOG_FORMAT = "%H%x00%P%x00%cI%x00%s%x00%b%x1e"  # git expands %x00 / %x1e to the separators
 
@@ -55,13 +57,26 @@ def find_fix_commits(repo_dir: str | Path, since: str = "2019-01-01") -> list[Fi
     return list(found.values())
 
 
+def is_test_path(path: str) -> bool:
+    parts = path.split("/")
+    return (
+        path.startswith(TEST_PREFIXES)
+        or "__tests__" in parts
+        or any(p in ("test", "tests") for p in parts[:-1])  # packages/x/test/...
+        or bool(JS_TEST_FILE.search(path))
+    )
+
+
 def split_changed_files(paths: list[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Split paths into (source .py files, test files); docs and changelogs are dropped."""
-    tests = tuple(p for p in paths if p.startswith(TEST_PREFIXES))
+    """Split paths into (source files, test files); docs, changelogs and type stubs are dropped."""
+    tests = tuple(p for p in paths if is_test_path(p))
     source = tuple(
         p
         for p in paths
-        if p.endswith(".py") and not p.startswith(TEST_PREFIXES + NON_SOURCE_PREFIXES)
+        if p.endswith(SOURCE_SUFFIXES)
+        and not p.endswith(".d.ts")
+        and not is_test_path(p)
+        and not p.startswith(NON_SOURCE_PREFIXES)
     )
     return source, tests
 
