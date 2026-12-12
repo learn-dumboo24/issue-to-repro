@@ -1,0 +1,66 @@
+# issue-to-repro: the product bar
+
+The aim is a tool good enough that a team would pay for it. It is not for sale; "would pay for it"
+is the quality bar. This page says who it is useful for, what would make it worth that, and the
+roadmap to get there.
+
+## Who it is useful for
+
+**Maintainers of projects that get more bug reports than they can read**: open-source libraries,
+frameworks and data tools with a public tracker. The costly step is the first one: reading a
+report, setting up the right version, and finding out whether the bug is real. Metabase built an
+internal agent for exactly this step ([Repro-Bot](https://www.metabase.com/blog/reprobot-github-issue-triage-agent),
+April 2026); most teams will not build their own.
+
+What they get: **a verified failing test for every reproducible bug report, or a clear reason why
+it could not be reproduced.** A maintainer approves anything before it is posted. The tool stops at
+the failing test and never writes fixes: a narrow job is what makes the output trustworthy.
+
+## What would make it worth paying for
+
+A maintainer would pay only if it saves more time than it costs to check. That needs five things,
+each with a measurable bar:
+
+| # | Quality | Bar | Today |
+|---|---|---|---|
+| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | 3 of 5 and 1 of 2 in shadow runs |
+| 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | 9 of 12, one repo |
+| 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of Python projects with no config file | Hand-picked repos |
+| 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | Short free-text report |
+| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | $0.01 and 29s on Haiku; Opus to be measured |
+
+Plus two that are not optional: issue text is treated as untrusted input, and the code under test
+runs in a locked-down sandbox.
+
+## The agent team
+
+A fixed pipeline of Claude agents on the Claude Messages API with tool use. Each agent has one job,
+its own tools and its own model. The order stays fixed in code, because model-chosen hand-offs
+failed in earlier live runs.
+
+| Agent | Model (default) | Job | Tools |
+|---|---|---|---|
+| Triager | Claude Haiku 5.5 | Reads the issue, finds the code, labels it bug / question / feature / duplicate / needs-info | search_code, read_file |
+| Reproducer | Claude Opus 5.5 | Writes the smallest failing test and runs it | search_code, read_file, run_reproduction |
+| Reviewer | Claude Opus 5.5, fresh context | Checks the test against the issue; rejects tests of invented behaviour | read_file |
+| Reporter | Claude Haiku 5.5 | Writes the maintainer's comment | none |
+
+The verdict never comes from a model. The sandbox runs the test several times in a locked-down
+container; the reviewer can reject a test the sandbox verified, but can never accept one it did not.
+
+The loop runs in our own code, not on a hosted agent platform, because the verdict has to come from
+our own sandbox and the flow is controlled in code.
+
+## Roadmap
+
+| Step | What it delivers | Bar it moves |
+|---|---|---|
+| **1. Claude agent team** | Gemini and Google ADK removed; the four agents above; per-agent cost and token tracking | 1, 5 |
+| 2. Wider backtest | 100 or more fixed bugs from 8 or more Python repos, frozen and re-runnable; report per repo | 2 (and measures 1) |
+| 3. Zero-setup environments | Detects uv, pip, Poetry, Hatch, tox and nox setups; installs test extras; caches environments per commit | 3 |
+| 4. Useful non-reproductions | Structured reports: code located, what was tried, what is missing, a drafted question for the reporter | 4 |
+| 5. One-step install | A GitHub Action any repo can add with its own Anthropic key: `/repro` comment trigger, maintainer approval, nothing posted without it | Makes 1 to 5 usable |
+| 6. Beyond Python | JavaScript and TypeScript (Vitest, Jest) | 2 |
+
+Shadow runs on open issues continue after every step, with a written review, so the trust number
+is measured on issues no model has seen fixed.
