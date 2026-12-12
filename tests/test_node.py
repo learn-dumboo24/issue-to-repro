@@ -573,3 +573,35 @@ def test_release_index_is_cached(tmp_path, monkeypatch):
     monkeypatch.undo()
     (tmp_path / "index.json").write_text('[{"version": "v20.1.0", "date": "2023-05-03"}]')
     assert node_env.release_index(str(tmp_path))[0]["version"] == "v20.1.0"
+
+
+def _ts_jest_load(errors: str, name: str = "/w/__tests__/issue-repro-1.test.ts") -> str:
+    message = (
+        "  ● Test suite failed to run\n\n    TypeScript diagnostics (customize using "
+        "`[jest-config].globals.ts-jest.diagnostics` option):\n" + errors
+    )
+    return report(suites=[{"name": name, "status": "failed", "message": message}])
+
+
+@pytest.mark.parametrize(
+    ("errors", "outcome"),
+    [
+        # ts-jest's own type check of the test file: a type-level reproduction (immer#839)
+        (
+            (
+                "    \x1b[96m__tests__/issue-repro-1.test.ts\x1b[0m:\x1b[93m9\x1b[0m:\x1b[93m1\x1b[0m"
+                " - \x1b[91merror\x1b[0m\x1b[90m TS2589: \x1b[0mType instantiation is excessively deep."
+            ),
+            "failed",
+        ),
+        (
+            "    __tests__/issue-repro-1.test.ts:3:20 - error TS2307: Cannot find module '../x'.",
+            "invalid",
+        ),
+        ("    __tests__/issue-repro-1.test.ts:3:1 - error TS1005: ';' expected.", "invalid"),
+        ("    src/index.ts:3:1 - error TS2322: Type 'a' is not assignable to type 'b'.", "invalid"),
+        ("    no located errors here", "invalid"),
+    ],
+)
+def test_a_ts_jest_type_error_in_the_test_file_is_a_failure(errors, outcome):
+    assert node.classify(1, _ts_jest_load(errors)) == outcome

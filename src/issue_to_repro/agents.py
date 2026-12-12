@@ -65,8 +65,10 @@ Rules for the test:
 - Import the code the way the reporter's example does (the package's main entry when they import
   it by name). A remark about versions in the text does not change which entry point you test.
 - Before you claim, look at the project's existing tests for the call or input you use. If one
-  asserts the very behaviour the issue calls wrong (lists the input as invalid, expects the same
-  result), that behaviour is intended: call give_up and say which test pins it.
+  asserts the very behaviour you would call wrong (lists the input as invalid, expects the same
+  result) and the issue does not itself show that case and call it wrong, the behaviour is
+  intended: call give_up and say which test pins it. When the reporter shows that exact case, go
+  on: that test is what the fix would change.
 - Name helper classes and functions so the test runner does not collect them as tests (in
   pytest, nothing called Test... or test_... that is not a test).
 - Assert only the behaviour the issue states as expected. Never assert the current, buggy
@@ -104,13 +106,15 @@ OF THE REPORTED BUG. Accept only if all of these hold:
 - every assertion checks behaviour the issue states as expected; none asserts the current buggy
   behaviour, and none contradicts what the reporter says is correct;
 - it imports the code the way the reporter's example does, and no existing test in the project
-  asserts the behaviour the test calls wrong (such a test means the behaviour is intended);
+  asserts the behaviour the test calls wrong unless the issue itself shows that case and calls it
+  wrong (otherwise such a test means the behaviour is intended);
 - it exercises the public API as a user would; it does not mock internal calls or test how the
   code is written;
 - the reporter's module-level code was not moved into a function, and the test carries nothing
   the failure does not need (unused setup, prints, extra options);
 - it does not pin exact output (whole strings, layout, whitespace, ordering) that the issue does
-  not spell out; a different correct fix must still pass it, including one that changes what is
+  not spell out, including by comparing two formatted strings where the values (an instant, an
+  hour) are what the issue is about; a different correct fix must still pass it, including one that changes what is
   returned instead of rejecting the input;
 - when the complaint is a crash, exception, hang or warning, it asserts only that this one no
   longer happens (by its error type or message, not that nothing is thrown), not also the result
