@@ -4,6 +4,7 @@ SECURITY: this executes the target repository's code on this machine. Until the 
 Cloud Run job sandbox lands, only point it at repositories you trust.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -203,7 +204,6 @@ def _run_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str
 
 
 def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str]:
-    settings = get_settings()
     package = node.test_package(root, target)
     fw = node.framework(package) or node.project_framework(root)
     if fw is None:
@@ -213,11 +213,59 @@ def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome
         )
     entry = os.path.relpath(node.framework_entry(package, fw, root), package)
     relpath = str(target.relative_to(package))
-    subdir = str(package.relative_to(root)) if package != root else "."
-    inner = [node_binary(root), entry, *node.test_arguments(fw, relpath)]
+    done = _node_exec(root, package, [entry, *node.test_arguments(fw, relpath)], timeout_s)
+    if isinstance(done, tuple):
+        return done
+    output = done.stdout + "\n" + done.stderr
+    outcome = RunOutcome(node.classify(done.returncode, output))
+    summary = node.failure_summary(output) + _stderr_tail(done.stderr, outcome)
+    if outcome is RunOutcome.PASSED:
+        errors = _type_errors(root, target, timeout_s)
+        if errors:
+            outcome = RunOutcome.FAILED
+            summary += (
+                "\nThe runtime tests passed, but tsc finds type errors in the test file, so "
+                "the run counts as failed:\n"
+            )
+            summary += "\n".join(errors[:20])
+    return outcome, summary
+
+
+def _type_errors(root: Path, target: Path, timeout_s: int) -> list[str]:
+    """For a test file with type assertions, tsc's errors inside it (see node.TYPE_ASSERTION)."""
+    try:
+        if not node.is_type_test(target.read_text(encoding="utf-8")):
+            return []
+    except (OSError, UnicodeDecodeError):
+        return []
+    base = node.tsconfig_for(root, target)
+    tsc = node.bin_script(target.parent, "typescript", root, "tsc")
+    if base is None or tsc is None:
+        return []
+    config = base.parent / node.TYPE_CHECK_CONFIG
+    config.write_text(json.dumps(node.type_check_config(base, target), indent=2))
+    try:
+        entry = os.path.relpath(tsc, base.parent)
+        done = _node_exec(
+            root, base.parent, [entry, "-p", config.name, "--pretty", "false"], timeout_s
+        )
+    finally:
+        config.unlink(missing_ok=True)
+    if isinstance(done, tuple):
+        return []
+    return node.type_errors(done.stdout + "\n" + done.stderr, base.parent, target)
+
+
+def _node_exec(
+    root: Path, cwd: Path, args: list[str], timeout_s: int
+) -> subprocess.CompletedProcess[str] | tuple[RunOutcome, str]:
+    """Run `node <args>` from `cwd` in the sandbox; a timeout comes back as an outcome."""
+    settings = get_settings()
+    inner = [node_binary(root), *args]
     name = None
     if settings.sandbox == "docker":
         name = container_name()
+        subdir = str(cwd.relative_to(root)) if cwd != root else "."
         command = node_docker_command(root, inner, settings, name, timeout_s, subdir)
         host_timeout = timeout_s + HOST_TIMEOUT_GRACE_S
     else:
@@ -226,7 +274,7 @@ def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome
         done = subprocess.run(
             command,
             check=False,
-            cwd=package,
+            cwd=cwd,
             capture_output=True,
             text=True,
             timeout=host_timeout,
@@ -239,11 +287,10 @@ def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome
         if name:
             partial += _remove_container(name)
         return RunOutcome.TIMEOUT, partial + f"\n[timed out after {host_timeout}s]"
-    output = done.stdout + "\n" + done.stderr
     if name and done.returncode in TIMEOUT_EXIT_CODES:
+        output = done.stdout + "\n" + done.stderr
         return RunOutcome.TIMEOUT, output + f"\n[timed out after {timeout_s}s in the sandbox]"
-    outcome = RunOutcome(node.classify(done.returncode, output))
-    return outcome, node.failure_summary(output) + _stderr_tail(done.stderr, outcome)
+    return done
 
 
 def _stderr_tail(stderr: str, outcome: RunOutcome) -> str:

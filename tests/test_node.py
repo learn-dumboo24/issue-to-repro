@@ -146,6 +146,66 @@ def test_run_reproduction_in_a_node_checkout(workspace):
         run_reproduction(str(root), "test_issue_repro_1.py", "")
 
 
+FAKE_TSC = """
+const fs = require("fs");
+const config = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const file = config.files[0];
+if (fs.readFileSync(file, "utf8").includes("BADTYPE")) {
+  console.log(file + "(2,5): error TS2344: Type 'number' does not satisfy 'Expected: number'.");
+  console.log(file + "(1,7): error TS6133: 'unused' is declared but its value is never read.");
+  console.log("src/other.ts(9,1): error TS2322: Type 'string' is not assignable to 'number'.");
+  process.exit(2);
+}
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_type_assertion_is_checked_with_tsc(workspace):
+    """zod#4840: vitest's expectTypeOf is a no-op at runtime, and its typecheck mode reported the
+    file as passing, so a type-level test is also checked with the project's tsc."""
+    root = project(workspace / "js")
+    pkg = root / "node_modules" / "vitest"
+    pkg.mkdir(parents=True)
+    (pkg / "package.json").write_text(json.dumps({"bin": "runner.cjs"}))
+    (pkg / "runner.cjs").write_text(FAKE_RUNNER)
+    ts = root / "node_modules" / "typescript"
+    (ts / "bin").mkdir(parents=True)
+    (ts / "package.json").write_text(json.dumps({"bin": {"tsc": "bin/tsc", "tsserver": "x"}}))
+    (ts / "bin" / "tsc").write_text(FAKE_TSC)
+    (root / "tsconfig.json").write_text("{}")
+    test = "test/issue-repro-1.test.ts"
+
+    failing = run_reproduction(str(root), test, "expectTypeOf<BADTYPE>()\n")
+    assert failing["verdict"] == "reproduced"
+    tail = failing["last_output_tail"]
+    assert "2:5 TS2344" in tail and "TS6133" not in tail and "other.ts" not in tail
+    assert not (root / node.TYPE_CHECK_CONFIG).exists()
+    # The fixed types: tsc is clean, so the test passes.
+    assert run_reproduction(str(root), test, "expectTypeOf<OK>()\n")["verdict"] == "not_reproduced"
+    # A runtime test is not type-checked.
+    assert run_reproduction(str(root), test, "// BADTYPE\n")["verdict"] == "not_reproduced"
+
+
+def test_type_check_helpers(tmp_path):
+    root = tmp_path
+    (root / "tsconfig.json").write_text("{}")
+    pkg = root / "packages" / "z"
+    (pkg / "src" / "tests").mkdir(parents=True)
+    target = pkg / "src" / "tests" / "issue-repro-1.test.ts"
+    assert node.tsconfig_for(root, target) == root / "tsconfig.json"
+    (pkg / "tsconfig.json").write_text("{}")
+    (pkg / "tsconfig.test.json").write_text("{}")
+    base = node.tsconfig_for(root, target)
+    assert base == pkg / "tsconfig.test.json"
+    config = node.type_check_config(base, target)
+    assert config["extends"] == "./tsconfig.test.json"
+    assert config["files"] == ["src/tests/issue-repro-1.test.ts"]
+    assert config["compilerOptions"]["noEmit"] is True
+    assert node.is_type_test("// @ts-expect-error\nfoo(1)") and not node.is_type_test("expect(1)")
+    out = "src/tests/issue-repro-1.test.ts(3,9): error TS2578: Unused '@ts-expect-error' directive."
+    assert node.type_errors(out, pkg, target) == ["3:9 TS2578 Unused '@ts-expect-error' directive."]
+
+
 def test_node_docker_command_keeps_the_checkout_read_only(tmp_path):
     root = project(tmp_path / "p")
     settings = Settings(node_install_dir=str(tmp_path / "node"))
@@ -397,8 +457,13 @@ def test_setup_note_offers_an_existing_test_s_imports(tmp_path):
     assert "describe, it and expect are globals" in note
     assert node.existing_tests(tmp_path) == [tests / "join.test.ts", tests / "query.test.ts"]
     assert node.example_test(tmp_path, "nothing matches")[0] == "test/join.test.ts"
-    (tmp_path / "vitest.config.ts").write_text("export default { test: { typecheck: {} } }")
-    assert "type-checks" in node.setup_note(tmp_path)
+    assert "type-checks the test file" not in note  # no TypeScript installed
+    ts = tmp_path / "node_modules" / "typescript"
+    ts.mkdir(parents=True)
+    (ts / "package.json").write_text(json.dumps({"bin": {"tsc": "bin/tsc", "tsserver": "x"}}))
+    (ts / "bin").mkdir()
+    (ts / "bin" / "tsc").write_text("")
+    assert "type-checks the test file" in node.setup_note(tmp_path)
 
 
 def test_setup_note_without_tests(tmp_path):

@@ -127,28 +127,98 @@ def test_extension(root: Path) -> str:
     return ".test.ts" if (root / "tsconfig.json").exists() else ".test.js"
 
 
-def framework_entry(package_dir: Path, fw: Framework, root: Path | None = None) -> Path:
-    """The framework's own CLI script inside node_modules (run with node, never a shell shim),
-    looked up like Node does: the package's node_modules, then each parent's up to `root`."""
+def bin_script(
+    package_dir: Path, name: str, root: Path | None = None, command: str | None = None
+) -> Path | None:
+    """A package's CLI script (`command`, by default the package's name) inside node_modules, run
+    with node, never a shell shim, and looked up like Node does: the package's node_modules, then
+    each parent's up to `root`."""
     root = root or package_dir
     directory = package_dir
     while True:
-        package = directory / "node_modules" / fw.value
+        package = directory / "node_modules" / name
         data = package_json(package)
         bin_field = data.get("bin")
         rel: str | None = None
         if isinstance(bin_field, str):
             rel = bin_field
         elif isinstance(bin_field, dict):
-            rel = bin_field.get(fw.value) or next(iter(bin_field.values()), None)
+            rel = bin_field.get(command or name) or next(iter(bin_field.values()), None)
         if rel and (package / rel).is_file():
             return package / rel
         if directory == root or root not in directory.parents:
-            break
+            return None
         directory = directory.parent
-    raise ValueError(
-        f"{fw.value} is not installed in {package_dir}/node_modules; prepare the checkout"
-    )
+
+
+def framework_entry(package_dir: Path, fw: Framework, root: Path | None = None) -> Path:
+    """The framework's CLI script (see bin_script)."""
+    entry = bin_script(package_dir, fw.value, root)
+    if entry is None:
+        raise ValueError(
+            f"{fw.value} is not installed in {package_dir}/node_modules; prepare the checkout"
+        )
+    return entry
+
+
+# Type-level tests. A runtime test runner does not check types: vitest's expectTypeOf and
+# assertType are no-ops at runtime, and its own typecheck mode can report a file as passing while
+# tsc finds errors in it. So a test file with type assertions is also checked with the project's
+# tsc, and a type error inside the test file counts as a failure.
+TYPE_ASSERTION = re.compile(r"\bexpectTypeOf\b|\bassertType\b|@ts-expect-error|\bexpectType\b")
+TSCONFIG_NAMES = ("tsconfig.test.json", "tsconfig.spec.json", "tsconfig.json")
+TYPE_CHECK_CONFIG = ".issue-repro-tsconfig.json"
+# Unused locals or parameters are style errors under strict configs, not the bug.
+UNUSED_CODES = frozenset({"TS6133", "TS6138", "TS6192", "TS6196", "TS6198", "TS6205"})
+TSC_ERROR = re.compile(
+    r"^(?P<path>.+?)\((?P<line>\d+),(?P<col>\d+)\): error (?P<code>TS\d+): (?P<msg>.*)$"
+)
+
+
+def is_type_test(text: str) -> bool:
+    return bool(TYPE_ASSERTION.search(text))
+
+
+def tsconfig_for(root: Path, target: Path) -> Path | None:
+    """The nearest tsconfig above the test file, preferring a test-specific one at each level."""
+    directory = target.parent
+    while True:
+        for name in TSCONFIG_NAMES:
+            if (directory / name).is_file():
+                return directory / name
+        if directory == root or root not in directory.parents:
+            return None
+        directory = directory.parent
+
+
+def type_check_config(base: Path, target: Path) -> dict[str, Any]:
+    """A tsconfig that checks only the test file (and what it imports) with the project's
+    settings, without emitting and without failing on unused names."""
+    return {
+        "extends": f"./{base.name}",
+        "files": [str(target.relative_to(base.parent))],
+        "include": [],
+        "compilerOptions": {
+            "noEmit": True,
+            "composite": False,
+            "incremental": False,
+            "noUnusedLocals": False,
+            "noUnusedParameters": False,
+        },
+    }
+
+
+def type_errors(output: str, cwd: Path, target: Path) -> list[str]:
+    """tsc's errors located in the test file, as `line:col TSxxxx message`."""
+    errors = []
+    for line in output.splitlines():
+        match = TSC_ERROR.match(line.strip())
+        if not match or match["code"] in UNUSED_CODES:
+            continue
+        if (cwd / match["path"]).resolve() != target.resolve():
+            continue
+        errors.append(f"{match['line']}:{match['col']} {match['code']} {match['msg']}")
+    return errors
 
 
 def test_arguments(fw: Framework, relpath: str) -> list[str]:
@@ -319,8 +389,6 @@ def config_notes(root: Path) -> list[str]:
     notes = []
     if re.search(r"\bglobals\s*:\s*true", text):
         notes.append("describe, it and expect are globals, so no import is needed.")
-    if re.search(r"\btypecheck\s*:", text):
-        notes.append("Its vitest config also type-checks test files, so a type error fails a test.")
     return notes
 
 
@@ -335,6 +403,12 @@ def setup_note(root: Path, issue_text: str = "") -> str:
         "its tests, so the runner's configuration picks it up."
     )
     notes = config_notes(root)
+    if bin_script(root, "typescript", root, "tsc"):
+        notes.append(
+            "Type assertions (expectTypeOf, assertType, // @ts-expect-error) are checked: the run "
+            "also type-checks the test file with the project's tsc, and a type error in it fails "
+            "the test."
+        )
     if notes:
         note += " " + " ".join(notes)
     example = example_test(root, issue_text)

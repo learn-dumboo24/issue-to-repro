@@ -72,6 +72,10 @@ Rules for the test:
 - When the complaint is a crash, an exception, a hang or a warning, assert only that it no longer
   happens. Do not also assert the value the reporter hopes to get back: maintainers often stop
   the crash and decide the result differently.
+- When the complaint is about a type (an inferred or declared type, a type error that should or
+  should not appear), assert the type with expectTypeOf, assertType or // @ts-expect-error, not
+  the runtime value: the fix may change only types. The run type-checks such a file with the
+  project's tsc and counts a type error inside it as a failure.
 - Every test in the file must fail on the current code; run_reproduction rejects a file where any
   test passes. One test per expected behaviour, no debug prints, no commentary about attempts.
 Call give_up instead of writing a test when the bug needs something the sandbox cannot provide
@@ -95,6 +99,9 @@ OF THE REPORTED BUG. Accept only if all of these hold:
   not spell out; a different correct fix must still pass it;
 - when the complaint is a crash, exception, hang or warning, it asserts only that this no longer
   happens, not also the result the reporter hopes for;
+- when the complaint is about a type, it asserts the type (expectTypeOf, assertType,
+  // @ts-expect-error), and any type error in the output is that asserted mismatch, not a wrong
+  import or an unrelated compile error;
 - it does not depend on network, time or randomness, and tests nothing the issue does not say.
 Use read_file if you need to check the code under test. Then call submit_review once: accept true
 or false, and if false, one concrete fix the reproducer can make.
