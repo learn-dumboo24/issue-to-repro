@@ -25,8 +25,22 @@ All notable changes are listed here. The format follows
   claimed tests confirmed by the real fix, $0.32 and about 4.9 minutes per issue at the median,
   18 of 20 sampled tests committable as written
   ([`results/team-javascript/run-3/`](results/team-javascript/run-3/README.md)).
+- JavaScript backtest 4 on 50 more new issues: 27 of 31 claimed tests confirmed by the real fix
+  (87%, below the 95% bar), $0.32 and 4.3 minutes of model time per issue at the median
+  ([`results/team-javascript/run-4/`](results/team-javascript/run-4/README.md)).
+- **Dataset mining follows squash merges.** A commit that names only its pull request
+  ("Fix x (#456)") is linked to the one issue that pull request's description closes, so
+  projects that squash-merge yield cases too. The JavaScript datasets grow from 233 to 397
+  issues: 135 more from zod, dayjs, remeda and immer (existing cases unchanged), and three new
+  repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- The triager labels a request to add an API, match another library or change only documentation
+  as a feature request, even when its title reads like a bug (remeda#822). The reproducer gives up
+  when an existing project test pins the behaviour the issue calls wrong (zod#4872), imports the
+  code the way the reporter's example does (zod#4856), and asserts the inconsistency rather than
+  one remedy when a fix could either reject an input or change the result (zod#6395); the
+  reviewer checks the same.
 - The fix check applies a fix's Node manifest and lockfile changes and reinstalls (remeda#719),
   removes files the fix deletes, and gives no verdict when the fix commit itself does not build.
 - A test the team withdrew (the reproducer gave up after it, or the reviewer rejected it last) is

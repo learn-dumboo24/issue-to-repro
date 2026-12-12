@@ -5,5 +5,8 @@
   {"repo": "iamkun/dayjs", "since": "2019-01-01", "name": "dayjs"},
   {"repo": "jquense/yup", "since": "2019-01-01", "name": "yup"},
   {"repo": "unjs/h3", "since": "2022-01-01", "name": "h3"},
-  {"repo": "unjs/ufo", "since": "2021-01-01", "name": "ufo"}
+  {"repo": "unjs/ufo", "since": "2021-01-01", "name": "ufo"},
+  {"repo": "tj/commander.js", "since": "2020-01-01", "name": "commander"},
+  {"repo": "date-fns/date-fns", "since": "2020-01-01", "name": "date-fns"},
+  {"repo": "pmndrs/zustand", "since": "2020-01-01", "name": "zustand"}
 ]

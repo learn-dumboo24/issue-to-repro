@@ -7,8 +7,9 @@ with the history hidden. A test only counts as **verified** when it fails on tha
 once the maintainers' real fix is applied.
 
 > **Later runs:** after the fixes this run led to, the team ran on 100 more issues it had not seen.
-> On the latest, 31 of 32 claimed tests are confirmed by the real fix (97%), at $0.32 and about
-> 4.9 minutes per issue. See [runs 2 and 3](run-3/README.md).
+> On run 3, 31 of 32 claimed tests are confirmed by the real fix (97%); on run 4, 27 of 31 (87%),
+> at $0.32 and about 5 minutes per issue. See [runs 2 and 3](run-3/README.md) and
+> [run 4](run-4/README.md).
 
 **33 of 37 tests the team claimed are confirmed by the real fix (89%, 95% CI 75% to 96%), and 33
 of 50 issues end with a verified test (66%). An independent review found 19 of 20 confirmed tests
