@@ -1,0 +1,1 @@
+{"case": "immerjs/immer#659", "verdict": "correct", "reason": "The test reproduces the issue's exact scenario (read draft.bar, then reassign the original bar) through the public produce API and asserts only that the base state is returned unchanged, which is what the issue asks for and what the maintainers' own first #659 test checks.", "edit": ""}

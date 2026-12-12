@@ -1,0 +1,1 @@
+{"case": "iamkun/dayjs#555", "verdict": "correct", "reason": "It reproduces the exact input and format from the issue through the public API with customParseFormat and asserts isValid() === false, which is the expected behaviour stated in the report and matches the maintainers' own Invalid Dates test.", "edit": ""}

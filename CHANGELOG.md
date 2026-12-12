@@ -6,7 +6,20 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **JavaScript and TypeScript projects tested with vitest or jest.** A Node checkout gets its
+  pinned Node or the LTS of the commit's era, an install from its own npm, pnpm or yarn lockfile
+  with scripts off, and its own test runner with a JSON reporter. Monorepos run a test from the
+  nearest workspace package that names a runner. Vitest's typecheck mode is handled. The Docker
+  sandbox runs Node tests from a writable copy in `/tmp`. Seven JavaScript datasets (233 issues)
+  are built by CI from `datasets/sources-js.json`.
+- A JavaScript backtest of 50 issues from 7 repositories: 33 of 37 claimed tests confirmed by the
+  real fix, 33 of 50 issues verified, 19 of 20 sampled tests committable as written
+  ([`results/team-javascript/`](results/team-javascript/README.md)).
+
 ### Changed
+- The reproducer keeps only what the failure needs from the reporter's example, and the reviewer
+  rejects tests that carry more.
 - **The agents are now a fixed team of Claude agents on the Claude Messages API**: triager,
   reproducer, reviewer (fresh context, can only reject sandbox-verified tests) and reporter. Google
   ADK, Gemini and the Gemini-embedding search are removed. Each agent has its own model and effort

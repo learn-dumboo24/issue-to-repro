@@ -16,8 +16,11 @@ before it is posted.
 **On 106 fixed issues from 9 Python projects, with every agent on Claude Opus 5.5: 70 of 72
 claimed tests are confirmed by the maintainers' real fix (97%), 70 of 106 issues end with a
 verified test (66%), and all 106 checkouts ran with no setup. Estimated cost and time: about
-$0.27 and 4 minutes per issue at the median.**
+$0.27 and 4 minutes per issue at the median.** On 50 fixed issues from 7 JavaScript and
+TypeScript projects (vitest and jest): 33 of 37 claimed tests confirmed by the real fix (89%), 33
+of 50 issues verified (66%), and all 50 checkouts ran with no setup.
 [Results and what went wrong](results/team-opus/README.md) ·
+[JavaScript results](results/team-javascript/README.md) ·
 [Cost and time estimate](results/team-opus/cost-and-time.md) ·
 [Product bars and roadmap](docs/PRODUCT.md)
 
@@ -91,6 +94,14 @@ setuptools and flit backends; extras and dependency groups from `pyproject.toml`
 commit, and repairs the usual breakage of old commits on new tools. On the backtest, all 106
 checkouts built and ran a test.
 
+A JavaScript or TypeScript checkout (a `package.json` and no Python project files) gets the Node
+version the project pins (`.nvmrc`, `engines`, `devEngines`) or the LTS of the commit's era,
+downloaded into `NODE_INSTALL_DIR`, and an install from its own lockfile with npm, pnpm or yarn,
+with install scripts turned off. Tests run with the project's own vitest or jest and a JSON
+reporter, so the verdict is read from counts. In a monorepo whose root names no test runner, a test
+runs from the nearest workspace package that does. All 50 JavaScript checkouts installed and ran a
+test.
+
 ## Sandbox
 
 Reproductions run the target repository's own code, so they run in a container
@@ -106,7 +117,9 @@ Reproductions run the target repository's own code, so they run in a container
 
 Nothing is installed inside the container. The checkout's virtualenv is built beforehand (with
 network access, by trusted code) on uv's standalone Python, and both are mounted read-only at the
-same paths. CI checks the isolation with real containers (`uv run pytest -m docker`).
+same paths. A JavaScript test runs the same way with the standalone Node, from a copy of the
+checkout in a 512 MB `/tmp` whose `node_modules` entries link back to the read-only checkout,
+because test runners write caches next to the code. CI checks the isolation with real containers (`uv run pytest -m docker`).
 
 Issue text is untrusted input: every agent is told to treat it as data, and no tool runs commands
 taken from it.
@@ -146,6 +159,7 @@ The same cases can also be run by agents that call the tools through the CLI:
 |---|---|---|---|---|
 | Opus 5.5 team, current rules ([details](results/team-opus/README.md)) | 106 (9 repos) | 72 | 70 (97%) | 66% |
 | Opus 5.5 team, first rules | 106 (9 repos) | 66 | 64 (97%) | 60% |
+| Opus 5.5 team, JavaScript and TypeScript ([details](results/team-javascript/README.md)) | 50 (7 repos) | 37 | 33 (89%) | 66% |
 
 Earlier versions of the project ran a different pipeline on Gemini models; those results stay in
 [`results/`](results/) and the [CHANGELOG](CHANGELOG.md).
@@ -180,9 +194,10 @@ approval label.
 
 ## Scope and limitations
 
-- **Python projects tested with pytest.** Bugs that need services, networks, GUIs or a particular
-  operating system are out of reach of the sandbox; they end as `setup_error`, `invalid` or
-  `not_reproduced`.
+- **Python projects tested with pytest, and JavaScript or TypeScript projects tested with vitest
+  or jest** (including monorepos). Bugs that need services, networks, browsers, GUIs or a
+  particular operating system are out of reach of the sandbox; they end as `setup_error`,
+  `invalid` or `not_reproduced`.
 - **The trust number is checked against real fixes, not yet by people.** A test that the fix makes
   pass can still assert more than it should; human review of a sample is the next check.
 - **The triage rules were adjusted on the same backtest issues**, so the reach gain from the

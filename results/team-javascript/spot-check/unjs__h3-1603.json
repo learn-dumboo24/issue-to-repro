@@ -1,0 +1,1 @@
+{"case": "unjs/h3#1603", "verdict": "correct", "reason": "It drives a `/old/**:path` redirect rule through the app end to end and asserts exactly the two Location values the issue reports as wrong (`/new/a/b` and `/new?from=a/b`), which the fix to `base` in normalize.ts produces. Nothing extra is asserted, and both cases match the maintainers' own scope test.", "edit": ""}

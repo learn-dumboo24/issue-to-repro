@@ -23,11 +23,11 @@ each with a measurable bar:
 
 | # | Quality | Bar | Today |
 |---|---|---|---|
-| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos. Reviewed as a maintainer would, 16 of 20 sampled tests are committable as written and 4 need a small edit ([spot check](../results/team-opus/spot-check.md)); human review still to do |
-| 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos |
-| 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of Python projects with no config file | 106 of 106 checkouts built and ran a test with no config |
-| 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 issues with no test claimed, by an automatic check; human review still to do |
-| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)) |
+| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | Python: 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos; 16 of 20 sampled tests committable as written ([spot check](../results/team-opus/spot-check.md)). JavaScript: 33 of 37 (89%) confirmed, 7 repos; 19 of 20 committable as written ([results](../results/team-javascript/README.md)). Human review still to do |
+| 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | Python: 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos. JavaScript: 33 of 50 (66%), 33 of 37 bugs (89%), 7 repos |
+| 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of projects with no config file | 106 of 106 Python and 50 of 50 JavaScript checkouts built and ran a test with no config |
+| 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 Python and 13 of 13 JavaScript issues with no test claimed, by an automatic check; human review still to do |
+| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Python: estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)). JavaScript: $0.38 and about 5.5 minutes, over the time bar |
 
 Plus two that are not optional: issue text is treated as untrusted input, and the code under test
 runs in a locked-down sandbox.
@@ -60,9 +60,15 @@ our own sandbox and the flow is controlled in code.
 | 3. Zero-setup environments (done) | Detects uv, pip, Poetry, Hatch, tox and nox setups; installs test extras; caches environments per commit | 3 |
 | 4. Useful non-reproductions (done) | Structured reports: code located, what was tried, what is missing, a drafted question for the reporter | 4 |
 | **5. One-step install (built, not yet run live)** | A GitHub Action any repo can add with its own Anthropic key: `/repro` comment trigger, maintainer approval, nothing posted without it | Makes 1 to 5 usable |
-| 6. Beyond Python | JavaScript and TypeScript (Vitest, Jest) | 2 |
+| 6. Beyond Python (done: 50 issues, 7 repos) | JavaScript and TypeScript with vitest or jest, npm, pnpm and yarn lockfiles, monorepos, the Node of the commit's era | 2, 3 |
 
-Results per repository are in [results/team-opus](../results/team-opus/README.md).
+Results per repository are in [results/team-opus](../results/team-opus/README.md) and
+[results/team-javascript](../results/team-javascript/README.md).
+
+What the JavaScript run says to do next: three of its four unconfirmed tests assert the result the
+reporter asked for where the maintainers chose another fix, so trust is held back by tests that
+assert more than the reported symptom. The fix check should also apply a fix's dependency changes.
+And JavaScript issues take more model calls, which puts time over the bar.
 
 Shadow runs on open issues continue after every step, with a written review, so the trust number
 is measured on issues no model has seen fixed.

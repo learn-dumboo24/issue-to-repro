@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#6495", "verdict": "correct", "reason": "It reproduces the issue's exact scenario through the public API (an object with a function default parsed with {}) and asserts only that the factory ran once, which is what the issue reports and what the maintainers' own test checks.", "edit": ""}

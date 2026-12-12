@@ -1,0 +1,1 @@
+{"case": "iamkun/dayjs#986", "verdict": "correct", "reason": "It reproduces the issue's exact call, dayjs().tz('Asia/Tokyo').format('Z'), with the clock pinned to a time with nonzero milliseconds (the cause of the fractional-minute offset), and asserts only the whole +09:00 offset, matching the maintainers' own assertion.", "edit": ""}
