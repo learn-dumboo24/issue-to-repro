@@ -67,6 +67,8 @@ def test_backtest_report_counts_useful_failures(tmp_path):
          "label": "bug", "report": REPORT},
         {**base, "case_id": "o/r#3", "verdict": "no_attempt", "fail_to_pass": None,
          "label": "question", "report": None},
+        {**base, "case_id": "o/r#4", "verdict": "reproduced", "fail_to_pass": False,
+         "label": "bug", "report": None},
     ]  # fmt: skip
     path = tmp_path / "r.jsonl"
     path.write_text("".join(json.dumps(r) + "\n" for r in rows))

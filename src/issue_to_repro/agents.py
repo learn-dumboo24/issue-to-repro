@@ -33,13 +33,14 @@ found the code; your tool calls are limited.
 Then call report_triage once, with:
 - label: `bug` if the issue shows behaviour that is wrong today. Signals: output or an error that
   contradicts the docs, a spec, another implementation (such as the standard library) or an
-  earlier release; a breakage on a new Python or dependency version; a version pin offered as a
-  workaround. Use `bug` even when the reporter phrases it as "is this expected?", if the issue
-  shows a concrete example whose result contradicts itself or a stated rule. Whether a test can
-  be written is decided later, not here: label it `bug` and say what is missing.
-  `question` only for how-to or design questions with no wrong behaviour shown. `feature_request`
-  for new behaviour nothing promised. `duplicate` or `needs_info` (no example and no clear claim)
-  otherwise.
+  earlier release of the project; a version pin of the project offered as a workaround. Use `bug`
+  even when the reporter phrases it as "is this expected?", if the issue shows a concrete example
+  whose result contradicts itself or a stated rule. Whether a test can be written is decided
+  later, not here: label it `bug` and say what is missing.
+  `question` only for how-to or design questions with no wrong behaviour shown.
+  `feature_request` for new behaviour nothing promised, including support for a new Python or
+  dependency version and changes to the project's own tests, build or tooling.
+  `duplicate`, or `needs_info` when there is no example and no clear claim.
 - summary: the bug restated in one paragraph, expected versus actual behaviour, and any exact
   error message or version quoted in the issue.
 - locations: the most relevant file:line ranges.

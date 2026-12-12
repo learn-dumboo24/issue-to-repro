@@ -22,7 +22,7 @@ class Summary:
     latency_p50_s: float
     latency_p95_s: float
     models: frozenset[str] = frozenset()
-    not_verified: int = 0  # cases without a fix-confirmed test
+    not_verified: int = 0  # cases where no test was claimed
     useful_failures: int = 0  # ...whose report names the code and what is missing (bar 4)
     measured: bool = True  # token counts and latencies were recorded for every case
 
@@ -72,7 +72,7 @@ def summarize(results: list[dict[str, Any]]) -> Summary:
     )
     tokens = [(r["prompt_tokens"] or 0) + (r["output_tokens"] or 0) for r in results]
     latencies = sorted(r["latency_s"] or 0.0 for r in results)
-    failures = [r for r in results if r["fail_to_pass"] is not True]
+    failures = [r for r in results if r["verdict"] != "reproduced"]
     return Summary(
         cases=len(results),
         verified=sum(1 for r in results if r["fail_to_pass"] is True),
@@ -110,7 +110,7 @@ def render_markdown(results: list[dict[str, Any]], title: str) -> str:
         ),
         f"| Outcomes | {', '.join(f'{k}: {v}' for k, v in s.verdicts.items())} |",
         (
-            f"| Useful non-reproductions (code and what is missing named) | {s.useful_failures} "
+            f"| Useful reports when no test was claimed (code and what is missing named) | {s.useful_failures} "
             f"of {s.not_verified} |"
         ),
         *(

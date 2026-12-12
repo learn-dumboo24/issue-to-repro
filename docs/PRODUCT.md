@@ -23,10 +23,10 @@ each with a measurable bar:
 
 | # | Quality | Bar | Today |
 |---|---|---|---|
-| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | 64 of 66 (97%) confirmed by the maintainers' real fix, 9 repos; human review still to do |
-| 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | 64 of 106 fixed issues (60%), 64 of 72 triaged as bugs (89%), 9 repos |
+| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos; human review still to do |
+| 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos |
 | 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of Python projects with no config file | 106 of 106 checkouts built and ran a test with no config |
-| 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | Not yet measured |
+| 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 issues with no test claimed, by an automatic check; human review still to do |
 | 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Not yet measured for the Opus team |
 
 Plus two that are not optional: issue text is treated as untrusted input, and the code under test
@@ -58,8 +58,8 @@ our own sandbox and the flow is controlled in code.
 | 1. Claude agent team (done) | Gemini and Google ADK removed; the four agents above; per-agent cost and token tracking | 1, 5 |
 | 2. Wider backtest (done: 106 issues, 9 repos) | 100 or more fixed bugs from 8 or more Python repos, frozen and re-runnable; report per repo | 2 (and measures 1) |
 | 3. Zero-setup environments (done) | Detects uv, pip, Poetry, Hatch, tox and nox setups; installs test extras; caches environments per commit | 3 |
-| **4. Useful non-reproductions** | Structured reports: code located, what was tried, what is missing, a drafted question for the reporter | 4 |
-| 5. One-step install | A GitHub Action any repo can add with its own Anthropic key: `/repro` comment trigger, maintainer approval, nothing posted without it | Makes 1 to 5 usable |
+| 4. Useful non-reproductions (done) | Structured reports: code located, what was tried, what is missing, a drafted question for the reporter | 4 |
+| **5. One-step install** | A GitHub Action any repo can add with its own Anthropic key: `/repro` comment trigger, maintainer approval, nothing posted without it | Makes 1 to 5 usable |
 | 6. Beyond Python | JavaScript and TypeScript (Vitest, Jest) | 2 |
 
 Results per repository are in [results/team-opus](../results/team-opus/README.md).
