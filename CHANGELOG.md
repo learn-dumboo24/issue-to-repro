@@ -6,7 +6,34 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **The agents are now a fixed team of Claude agents on the Claude Messages API**: triager,
+  reproducer, reviewer (fresh context, can only reject sandbox-verified tests) and reporter. Google
+  ADK, Gemini and the Gemini-embedding search are removed. Each agent has its own model and effort
+  (`TRIAGER_MODEL`, `REPRODUCER_MODEL`, `REVIEWER_MODEL`, `REPORTER_MODEL`, `*_EFFORT`).
+- The reporter fills a structured report (`submit_report`): outcome, headline, code locations,
+  what was tried, what is missing and up to three questions, each tied to a cause. The comment is
+  rendered in code (`report.py`), with its heading and test taken from the pipeline, so a model
+  cannot upgrade an outcome.
+- Triage labels a concrete wrong result as a bug even when it is phrased as a question; support
+  for a new Python or dependency version and changes to a project's own tests are feature requests.
+- The reproducer and reviewer refuse tests that pin whole output the issue does not spell out.
+- Zero-setup environments: Python version by commit date, dependencies pinned to releases before
+  the commit, test extras and dependency groups from several formats, fixes for old commits.
+- The sandbox never counts a pytest crash as a reproduction.
+
 ### Added
+- Backtest on 106 fixed issues from 9 Python projects with every agent on Claude Opus 5.5
+  ([`results/team-opus/`](results/team-opus/README.md)): 70 of 72 claimed tests confirmed by the
+  real fix, 70 of 106 issues verified, 106 of 106 checkouts set up with no config, and every
+  report for an issue with no test claimed names the code and what is missing.
+- `backtest prepare`, `backtest score`, `backtest review-prompt`, `backtest report-prompt` and
+  `tool`: run the cases with agents that call the tools through the CLI.
+- `backtest report` counts useful reports for issues with no test claimed (product bar 4) and
+  leaves token and latency columns blank when they were not recorded.
+- [`docs/PRODUCT.md`](docs/PRODUCT.md): who the tool is for, five quality bars and the roadmap.
+- Dev-team agents in `.claude/agents/`: a researcher (notes in `docs/research/`) and an
+  implementer that assigns the next work to the right agent.
 - `demo run` / `demo report`: run the agents on filed issues whose bugs have reference fixes, and
   check each reproduction fails on the shipped code and passes with the fix. A demo repository,
   [issue-to-repro-demo](https://github.com/learn-dumboo24/issue-to-repro-demo), has four planted
