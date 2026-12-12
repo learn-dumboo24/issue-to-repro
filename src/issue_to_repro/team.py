@@ -255,6 +255,7 @@ class Team:
                 )
             if result.terminal is not None:
                 outcome["gave_up"] = result.terminal
+                self.run.gave_up = True
                 return outcome
             attempts = self.run.repro_results[before:]
             last = attempts[-1] if attempts else None

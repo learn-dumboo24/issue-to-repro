@@ -7,6 +7,7 @@ what was published before the commit. Install scripts are not run: the code unde
 in the sandbox.
 """
 
+import json
 import os
 import re
 import shutil
@@ -16,6 +17,7 @@ import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from ..config import get_settings
 from ..tools.isolation import NODE_MARKER
@@ -30,6 +32,7 @@ from ..tools.node import (
 # Node LTS lines and the day each became LTS. Code is run on the newest line that was LTS when it
 # was written: newer majors break old toolchains (OpenSSL 3 in 17, for instance).
 NODE_LTS = [
+    ("12.22.12", "2019-10-21"),
     ("14.21.3", "2020-10-27"),
     ("16.20.2", "2021-10-26"),
     ("18.20.8", "2022-10-25"),
@@ -41,8 +44,20 @@ DIST = "https://nodejs.org/dist"
 Runner = Callable[[list[str], dict[str, str], Path], None]
 
 
+# An install that stalls on the network would otherwise hold the case forever.
+INSTALL_TIMEOUT_S = 900
+
+
 def run_with_env(command: list[str], env: dict[str, str], cwd: Path | None = None) -> None:
-    subprocess.run(command, check=True, capture_output=True, text=True, env=env, cwd=cwd)
+    subprocess.run(
+        command,
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=cwd,
+        timeout=INSTALL_TIMEOUT_S,
+    )
 
 
 def era_node(when: datetime | None) -> str:
@@ -86,6 +101,44 @@ def major_of(version: str) -> int:
     return int(version.split(".")[0])
 
 
+def release_index(install_dir: str | None = None) -> list[dict[str, Any]]:
+    """Node's release list (version and date of every release), cached beside the installs."""
+    root = Path(install_dir or get_settings().node_install_dir).resolve()
+    cached = root / "index.json"
+    if not cached.is_file():
+        root.mkdir(parents=True, exist_ok=True)
+        done = subprocess.run(
+            ["curl", "-fsSL", f"{DIST}/index.json"], check=True, capture_output=True, text=True
+        )
+        cached.write_text(done.stdout, encoding="utf-8")
+    data = json.loads(cached.read_text(encoding="utf-8"))
+    return data if isinstance(data, list) else []
+
+
+def era_patch(version: str, when: datetime | None) -> str:
+    """The newest release of `version`'s major out by `when`, else `version`.
+
+    Old lockfiles pin tools that break on later patch releases of the same major: Babel 7.8 from
+    January 2020 fails on Node 12.17+, which started enforcing package exports."""
+    if when is None:
+        return version
+    try:
+        releases = release_index()
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        return version
+    major = major_of(version)
+    out_by_then = [
+        str(r["version"]).lstrip("v")
+        for r in releases
+        if isinstance(r, dict)
+        and str(r.get("version", "")).startswith(f"v{major}.")
+        and str(r.get("date", "9999")) <= when.date().isoformat()
+    ]
+    if not out_by_then:
+        return version
+    return max(out_by_then, key=lambda v: tuple(int(x) for x in v.split(".")))
+
+
 def node_version(root: Path, when: datetime | None) -> str:
     """The project's pinned major if it pins one; else the code's era, raised to the lowest major
     the project accepts."""
@@ -98,8 +151,8 @@ def node_version(root: Path, when: datetime | None) -> str:
     needed = required_major(root)
     if needed is not None and major_of(chosen) < needed:
         newer = [v for v, _ in NODE_LTS if major_of(v) >= needed]
-        chosen = newer[0] if newer else NODE_LTS[-1][0]
-    return chosen
+        return newer[0] if newer else NODE_LTS[-1][0]
+    return era_patch(chosen, when)
 
 
 def standalone_node(version: str, install_dir: str | None = None) -> Path:

@@ -16,6 +16,16 @@ from issue_to_repro.tools.isolation import NODE_MARKER, node_binary, node_docker
 from issue_to_repro.tools.sandbox import run_reproduction
 
 
+@pytest.fixture(autouse=True)
+def _no_release_index(monkeypatch):
+    """Tests never fetch Node's release list; era_patch then keeps the listed version."""
+
+    def offline(install_dir=None):
+        raise OSError("offline in tests")
+
+    monkeypatch.setattr(node_env, "release_index", offline)
+
+
 def report(failed=0, passed=0, suites=None):
     return json.dumps(
         {
@@ -136,6 +146,66 @@ def test_run_reproduction_in_a_node_checkout(workspace):
         run_reproduction(str(root), "test_issue_repro_1.py", "")
 
 
+FAKE_TSC = """
+const fs = require("fs");
+const config = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const file = config.files[0];
+if (fs.readFileSync(file, "utf8").includes("BADTYPE")) {
+  console.log(file + "(2,5): error TS2344: Type 'number' does not satisfy 'Expected: number'.");
+  console.log(file + "(1,7): error TS6133: 'unused' is declared but its value is never read.");
+  console.log("src/other.ts(9,1): error TS2322: Type 'string' is not assignable to 'number'.");
+  process.exit(2);
+}
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_type_assertion_is_checked_with_tsc(workspace):
+    """zod#4840: vitest's expectTypeOf is a no-op at runtime, and its typecheck mode reported the
+    file as passing, so a type-level test is also checked with the project's tsc."""
+    root = project(workspace / "js")
+    pkg = root / "node_modules" / "vitest"
+    pkg.mkdir(parents=True)
+    (pkg / "package.json").write_text(json.dumps({"bin": "runner.cjs"}))
+    (pkg / "runner.cjs").write_text(FAKE_RUNNER)
+    ts = root / "node_modules" / "typescript"
+    (ts / "bin").mkdir(parents=True)
+    (ts / "package.json").write_text(json.dumps({"bin": {"tsc": "bin/tsc", "tsserver": "x"}}))
+    (ts / "bin" / "tsc").write_text(FAKE_TSC)
+    (root / "tsconfig.json").write_text("{}")
+    test = "test/issue-repro-1.test.ts"
+
+    failing = run_reproduction(str(root), test, "expectTypeOf<BADTYPE>()\n")
+    assert failing["verdict"] == "reproduced"
+    tail = failing["last_output_tail"]
+    assert "2:5 TS2344" in tail and "TS6133" not in tail and "other.ts" not in tail
+    assert not (root / node.TYPE_CHECK_CONFIG).exists()
+    # The fixed types: tsc is clean, so the test passes.
+    assert run_reproduction(str(root), test, "expectTypeOf<OK>()\n")["verdict"] == "not_reproduced"
+    # A runtime test is not type-checked.
+    assert run_reproduction(str(root), test, "// BADTYPE\n")["verdict"] == "not_reproduced"
+
+
+def test_type_check_helpers(tmp_path):
+    root = tmp_path
+    (root / "tsconfig.json").write_text("{}")
+    pkg = root / "packages" / "z"
+    (pkg / "src" / "tests").mkdir(parents=True)
+    target = pkg / "src" / "tests" / "issue-repro-1.test.ts"
+    assert node.tsconfig_for(root, target) == root / "tsconfig.json"
+    (pkg / "tsconfig.json").write_text("{}")
+    (pkg / "tsconfig.test.json").write_text("{}")
+    base = node.tsconfig_for(root, target)
+    assert base == pkg / "tsconfig.test.json"
+    config = node.type_check_config(base, target)
+    assert config["extends"] == "./tsconfig.test.json"
+    assert config["files"] == ["src/tests/issue-repro-1.test.ts"]
+    assert config["compilerOptions"]["noEmit"] is True
+    assert node.is_type_test("// @ts-expect-error\nfoo(1)") and not node.is_type_test("expect(1)")
+    out = "src/tests/issue-repro-1.test.ts(3,9): error TS2578: Unused '@ts-expect-error' directive."
+    assert node.type_errors(out, pkg, target) == ["3:9 TS2578 Unused '@ts-expect-error' directive."]
+
+
 def test_node_docker_command_keeps_the_checkout_read_only(tmp_path):
     root = project(tmp_path / "p")
     settings = Settings(node_install_dir=str(tmp_path / "node"))
@@ -151,7 +221,7 @@ def test_node_docker_command_keeps_the_checkout_read_only(tmp_path):
 
 def test_era_and_install_commands(tmp_path):
     assert node_env.era_node(datetime(2021, 6, 1, tzinfo=UTC)) == "14.21.3"
-    assert node_env.era_node(datetime(2019, 1, 1, tzinfo=UTC)) == "14.21.3"
+    assert node_env.era_node(datetime(2019, 1, 1, tzinfo=UTC)) == "12.22.12"
     assert node_env.era_node(None) == node_env.NODE_LTS[-1][0]
     pinned = project(tmp_path / "n", files={".nvmrc": "v18.2\n"})
     assert node_env.pinned_major(pinned) == 18 and node_env.node_version(pinned, None) == "18.20.8"
@@ -249,7 +319,13 @@ def test_typecheck_twins_do_not_hide_a_failure():
     suites[1]["assertionResults"] = [broken_types]
     suites[0]["assertionResults"] = [dict(runtime, status="passed")]
     output = json.dumps({"numTotalTests": 2, "testResults": suites})
-    assert node.classify(1, output) == "partial"
+    assert node.classify(1, output) == "partial"  # untitled: cannot tell they are twins
+    # zod#5678: a type-level test passes at runtime by design; its failing twin is the result.
+    suites[1]["assertionResults"] = [dict(broken_types, title="it breaks")]
+    suites[0]["assertionResults"] = [dict(runtime, status="passed", title="it breaks")]
+    output = json.dumps({"numTotalTests": 2, "testResults": suites})
+    assert node.classify(1, output) == "failed"
+    assert node.failure_summary(output).endswith("1 failed, 0 passed, 1 total")
 
 
 def test_typecheck_mode_exit_code_after_a_clean_report_is_a_pass():
@@ -311,3 +387,189 @@ def test_pnpm_workspace_file_and_a_root_that_runs_the_tests(tmp_path):
     assert node.workspace_packages(tmp_path) == [tmp_path / "packages" / "zod"]
     test = tmp_path / "packages" / "zod" / "issue-repro-1.test.ts"
     assert node.test_package(tmp_path, test) == tmp_path  # the root config knows the workspace
+
+
+def _git(root: Path, *args: str) -> str:
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout.strip()
+
+
+def test_fix_check_installs_a_fix_s_dependency_changes(tmp_path, monkeypatch):
+    """remeda#719: the fix bumped type-fest; without the bump the fixed code still fails."""
+    from issue_to_repro.backtest import node_env as env_module
+    from issue_to_repro.backtest import runner
+    from issue_to_repro.backtest.dataset import Case
+
+    root = tmp_path / "repo"
+    _write(root, {"devDependencies": {"vitest": "1"}, "dependencies": {"type-fest": "4.18"}})
+    (root / "src.ts").write_text("bug\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "base")
+    base = _git(root, "rev-parse", "HEAD")
+    _write(root, {"devDependencies": {"vitest": "1"}, "dependencies": {"type-fest": "4.20"}})
+    (root / "src.ts").write_text("fixed\n")
+    _git(root, "commit", "-qam", "fix")
+    fix = _git(root, "rev-parse", "HEAD")
+    _git(root, "checkout", "-q", base)
+    case = Case("o/r", 1, "t", "b", (), "u", "2024-01-01", fix, base, "2024-01-02", "fix",
+                ("src.ts",), ())  # fmt: skip
+
+    assert runner.dependency_changes(root, case) == ["package.json"]
+    installs: list[str] = []
+    monkeypatch.setattr(
+        env_module,
+        "install_node_env",
+        lambda r, when, node=None: installs.append(
+            json.loads((r / "package.json").read_text())["dependencies"]["type-fest"]
+        ),
+    )
+    seen: list[str] = []
+    monkeypatch.setattr(
+        runner,
+        "rerun_test",
+        lambda r, t: seen.append((root / "src.ts").read_text()) or {"runs": ["passed"]},
+    )
+    assert runner.check_against_fix(root, case, "issue-repro-1.test.ts") == ["passed"]
+    assert seen == ["fixed\n"]
+    assert installs == ["4.20", "4.18"]  # the fix's dependencies, then the base's again
+    assert (root / "src.ts").read_text() == "bug\n"
+
+
+def test_fix_check_spots_a_fix_tree_that_does_not_build(tmp_path, monkeypatch):
+    """immer#502: the fix commit imports a module its own tree lacks, so no test loads on it. A test
+    the project already had fails to load too, on the fix but not on the base: no verdict."""
+    from issue_to_repro.backtest import runner
+    from issue_to_repro.backtest.dataset import Case
+
+    root = tmp_path / "repo"
+    _write(root, {"devDependencies": {"jest": "29"}})
+    (root / "__tests__").mkdir()
+    (root / "__tests__" / "base.test.ts").write_text("old test\n")
+    (root / "src.ts").write_text("bug\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "base")
+    base = _git(root, "rev-parse", "HEAD")
+    (root / "src.ts").write_text("import './missing'\n")
+    _git(root, "commit", "-qam", "fix")
+    fix = _git(root, "rev-parse", "HEAD")
+    _git(root, "checkout", "-q", base)
+    case = Case("o/r", 1, "t", "b", (), "u", "2024-01-01", fix, base, "2024-01-02", "fix",
+                ("src.ts",), ())  # fmt: skip
+    (root / "__tests__" / "issue-repro-1.test.ts").write_text("agents' test\n")
+
+    def run(r, t):
+        broken = "missing" in (root / "src.ts").read_text()
+        return {"runs": ["invalid" if broken else "failed"]}
+
+    monkeypatch.setattr(runner, "rerun_test", run)
+    runs = runner.check_against_fix(root, case, "__tests__/issue-repro-1.test.ts")
+    assert runs == ["invalid", runner.FIX_BROKEN]
+    assert runner.fix_verdict(runs) is None
+    assert not (root / "__tests__" / "issue-repro-control.test.ts").exists()
+    # A test that fails to load only on the fix is a wrong test: the verdict stays False.
+    assert runner.fix_verdict(["invalid"]) is False and runner.fix_verdict(["passed"]) is True
+
+
+def test_fix_check_removes_a_file_the_fix_deletes(tmp_path, monkeypatch):
+    """zod#414: the fix deletes src/defaultErrorMap.ts, which cannot be checked out from it."""
+    from issue_to_repro.backtest import runner
+    from issue_to_repro.backtest.dataset import Case
+
+    root = tmp_path / "repo"
+    _write(root, {"devDependencies": {"vitest": "1"}})
+    (root / "old.ts").write_text("old\n")
+    (root / "src.ts").write_text("bug\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "base")
+    base = _git(root, "rev-parse", "HEAD")
+    _git(root, "rm", "-q", "old.ts")
+    (root / "src.ts").write_text("fixed\n")
+    _git(root, "commit", "-qam", "fix")
+    fix = _git(root, "rev-parse", "HEAD")
+    _git(root, "checkout", "-q", base)
+    case = Case("o/r", 1, "t", "b", (), "u", "2024-01-01", fix, base, "2024-01-02", "fix",
+                ("old.ts", "src.ts"), ())  # fmt: skip
+    seen = []
+    monkeypatch.setattr(
+        runner,
+        "rerun_test",
+        lambda r, t: (
+            seen.append(((root / "old.ts").exists(), (root / "src.ts").read_text()))
+            or {"runs": ["passed"]}
+        ),
+    )
+    assert runner.check_against_fix(root, case, "issue-repro-1.test.ts") == ["passed"]
+    assert seen == [(False, "fixed\n")]
+    assert (root / "old.ts").read_text() == "old\n"  # the base is restored
+
+
+def test_setup_note_offers_an_existing_test_s_imports(tmp_path):
+    """The reproducer copies an existing test's imports instead of searching for them."""
+    _write(tmp_path, {"devDependencies": {"vitest": "1"}})
+    (tmp_path / "vitest.config.ts").write_text("export default { test: { globals: true } }")
+    tests = tmp_path / "test"
+    tests.mkdir()
+    (tests / "query.test.ts").write_text(
+        'import { describe } from "vitest";\nimport {\n  stringifyQuery,\n} from "../src";\n\ndescribe("q", () => {});\n'
+    )
+    (tests / "join.test.ts").write_text('import { joinURL } from "../src";\n')
+    (tests / "issue-repro-1.test.ts").write_text('import { x } from "../src";\n')
+    (tests / "fixture").mkdir()
+    (tests / "fixture" / "data.ts").write_text("export const a = 1;\n")
+
+    note = node.setup_note(tmp_path, "stringifyQuery drops an empty array")
+    assert "test/query.test.ts" in note
+    assert '} from "../src";\n```' in note  # the whole multi-line import, nothing after it
+    assert "describe, it and expect are globals" in note
+    assert node.existing_tests(tmp_path) == [tests / "join.test.ts", tests / "query.test.ts"]
+    assert node.example_test(tmp_path, "nothing matches")[0] == "test/join.test.ts"
+    assert "type-checks the test file" not in note  # no TypeScript installed
+    ts = tmp_path / "node_modules" / "typescript"
+    ts.mkdir(parents=True)
+    (ts / "package.json").write_text(json.dumps({"bin": {"tsc": "bin/tsc", "tsserver": "x"}}))
+    (ts / "bin").mkdir()
+    (ts / "bin" / "tsc").write_text("")
+    assert "type-checks the test file" in node.setup_note(tmp_path)
+
+
+def test_setup_note_without_tests(tmp_path):
+    _write(tmp_path, {"devDependencies": {"jest": "29"}})
+    assert node.example_test(tmp_path, "x") is None
+    assert "tested with jest" in node.setup_note(tmp_path)
+
+
+def test_era_patch_is_the_release_out_at_the_time(monkeypatch):
+    """dayjs#779 (January 2020): Babel 7.8 from its lockfile fails on Node 12.17 and later."""
+    index = [
+        {"version": "v12.22.12", "date": "2022-04-05"},
+        {"version": "v12.14.1", "date": "2020-01-07"},
+        {"version": "v12.9.0", "date": "2019-08-20"},
+        {"version": "v13.6.0", "date": "2020-01-07"},
+    ]
+    monkeypatch.setattr(node_env, "release_index", lambda install_dir=None: index)
+    when = datetime(2020, 1, 19, tzinfo=UTC)
+    assert node_env.era_patch("12.22.12", when) == "12.14.1"
+    assert node_env.era_patch("12.22.12", None) == "12.22.12"
+    assert node_env.era_patch("14.21.3", when) == "14.21.3"  # nothing of 14 out yet
+
+    def offline(install_dir=None):
+        raise OSError("no network")
+
+    monkeypatch.setattr(node_env, "release_index", offline)
+    assert node_env.era_patch("12.22.12", when) == "12.22.12"
+
+
+def test_release_index_is_cached(tmp_path, monkeypatch):
+    monkeypatch.undo()
+    (tmp_path / "index.json").write_text('[{"version": "v20.1.0", "date": "2023-05-03"}]')
+    assert node_env.release_index(str(tmp_path))[0]["version"] == "v20.1.0"

@@ -1,0 +1,1 @@
+{"case": "immerjs/immer#646", "verdict": "correct", "reason": "The test reproduces the issue's exact scenario through the public produce API and asserts only the expected identity (result toBe base), matching the maintainers' own primary #646 test; it fails before the fix and passes after for exactly that reason.", "edit": ""}

@@ -165,6 +165,7 @@ def load_run(case_dir: str | Path) -> AgentRun:
     if reviews:
         last = json.loads(reviews[-1].read_text(encoding="utf-8"))
         run.accepted = bool(last["accept"])
+    run.gave_up = (case_dir / "give_up.json").exists()
     report = case_dir / "report.json"
     if report.exists():
         from ..team import final_result, render_report

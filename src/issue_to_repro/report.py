@@ -17,7 +17,7 @@ HEADINGS = {
 MISSING_TEXT = {
     "version": "the versions involved",
     "input": "the exact input or code that triggers it",
-    "environment": "the environment (OS, Python, install method)",
+    "environment": "the environment (OS, runtime version, install method)",
     "steps": "the steps to trigger it",
     "expected_behaviour": "what the reporter expected instead",
     "intermittent": "how often it happens",

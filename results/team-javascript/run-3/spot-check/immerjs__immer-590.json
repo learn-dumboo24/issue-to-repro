@@ -1,0 +1,1 @@
+{"case": "immerjs/immer#590", "verdict": "correct", "reason": "Both cases go through produce and check that values behind a non-enumerable property and behind a symbol key are left unfrozen. The issue asks for exactly those two things, and the fix (each with Object.keys in freeze and finalize) is what makes both tests pass.", "edit": ""}

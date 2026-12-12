@@ -1,0 +1,1 @@
+{"case": "jquense/yup#322", "verdict": "correct", "reason": "The test checks through the public schema API that number().positive() rejects 0, which is exactly the behavior the issue reports and the maintainers' fix changes (min(0) to moreThan(0)). It asserts nothing beyond the issue and matches the maintainers' own updated assertion.", "edit": ""}

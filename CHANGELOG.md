@@ -17,7 +17,27 @@ All notable changes are listed here. The format follows
   real fix, 33 of 50 issues verified, 19 of 20 sampled tests committable as written
   ([`results/team-javascript/`](results/team-javascript/README.md)).
 
+- **Type-level tests are checked with the project's `tsc`.** A test file with `expectTypeOf`,
+  `assertType` or `// @ts-expect-error` is also type-checked (the nearest tsconfig, only that file),
+  and a type error inside it fails the test. Vitest's typecheck mode had reported such a file as
+  passing (zod#4840).
+- JavaScript backtests 2 and 3 on 100 issues the team had not seen: 35 of 39 and then 31 of 32
+  claimed tests confirmed by the real fix, $0.32 and about 4.9 minutes per issue at the median,
+  18 of 20 sampled tests committable as written
+  ([`results/team-javascript/run-3/`](results/team-javascript/run-3/README.md)).
+
 ### Changed
+- The fix check applies a fix's Node manifest and lockfile changes and reinstalls (remeda#719),
+  removes files the fix deletes, and gives no verdict when the fix commit itself does not build.
+- A test the team withdrew (the reproducer gave up after it, or the reviewer rejected it last) is
+  recorded as `withdrawn`, not as a claim.
+- Node checkouts use the patch release of the era's Node that was out at the commit's date, Node 12
+  is available for old projects, and installs time out after 15 minutes.
+- In vitest's typecheck mode, a failing type-only result makes its passing runtime twin not count
+  (zod#5678).
+- The reproducer's task shows an existing test's imports. A crash test asserts only that this
+  crash is gone, checked by its error type or message. Type complaints are asserted as types.
+  Report locations are bare paths.
 - The reproducer keeps only what the failure needs from the reporter's example, and the reviewer
   rejects tests that carry more.
 - **The agents are now a fixed team of Claude agents on the Claude Messages API**: triager,

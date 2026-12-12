@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#5617", "verdict": "correct", "reason": "Through the public API (z.config with z.locales.ka()), it checks that both the invalid_type message and the starts_with message no longer contain the word the issue objects to. Both messages hold that word before the fix and drop it after, and the test asserts nothing beyond what the issue asks for.", "edit": ""}

@@ -21,6 +21,8 @@ from .dataset import Case
 from .pricing import worst_case_cost
 
 MAX_REPORT_CHARS = 4_000
+# A sandbox-verified test the team did not end up claiming (see _run_case).
+WITHDRAWN = "withdrawn"
 MAX_TRACE_STEPS = 300
 MAX_TRACE_LINE = 240
 
@@ -37,6 +39,7 @@ class AgentRun:
     stopped: str | None = None  # why the run ended early, if it did
     trace: list[str] = field(default_factory=list)  # one compact line per agent step
     accepted: bool | None = None  # the reviewer's decision on the last verified test, if asked
+    gave_up: bool = False  # the reproducer called give_up, withdrawing any earlier test
     triage: dict[str, Any] | None = None  # the triager's structured report
     cost_usd: float | None = None  # from each call's own model and token counts
     cost_unpriced: bool = False  # some call used a model with no known price
@@ -47,7 +50,7 @@ class AgentRun:
 class CaseResult:
     case_id: str
     issue_number: int
-    verdict: str  # sandbox verdict of the last attempt, or no_attempt / setup_error
+    verdict: str  # sandbox verdict of the last attempt, or no_attempt / setup_error / withdrawn
     attempts: int
     test_path: str | None
     test_code: str | None
@@ -80,7 +83,7 @@ def issue_prompt(issue_ref: str, title: str, body: str, checkout: Path) -> str:
     """The agents' task: reproduce `issue_ref` in `checkout`, given its frozen title and body."""
     from ..tools.node import is_node_checkout, setup_note
 
-    setup = f"{setup_note(checkout)}\n" if is_node_checkout(checkout) else ""
+    setup = f"{setup_note(checkout, f'{title}\n{body}')}\n" if is_node_checkout(checkout) else ""
     return (
         f"Reproduce GitHub issue {issue_ref}. The repository is checked out at {checkout}.\n"
         f"{setup}"
@@ -125,16 +128,21 @@ def _run_case(
     last = attempts[-1] if attempts else None
     fail_to_pass = fix_runs = None
     test_code = None
+    verdict = last["verdict"] if last else "no_attempt"
+    if verdict == "reproduced" and (run.gave_up or run.accepted is False):
+        # The team does not stand by this test: the reproducer gave up after it (dayjs#1105 ran
+        # a diagnostic under the test's name, then gave up) or the reviewer rejected it last.
+        verdict = WITHDRAWN
     if last is not None:
         test_code = (checkout / last["test_path"]).read_text(encoding="utf-8")
-        if last["verdict"] == "reproduced":
+        if verdict == "reproduced":
             with TRACER.start_as_current_span("backtest.fix_check"):
                 fix_runs = check_against_fix(checkout, case, last["test_path"])
-            fail_to_pass = all(outcome == "passed" for outcome in fix_runs)
+            fail_to_pass = fix_verdict(fix_runs)
     return CaseResult(
         case_id=case.case_id,
         issue_number=case.issue_number,
-        verdict=last["verdict"] if last else "no_attempt",
+        verdict=verdict,
         attempts=len(attempts),
         test_path=last["test_path"] if last else None,
         test_code=test_code,
@@ -166,15 +174,108 @@ def trace_line(author: str, calls: list[tuple[str, dict[str, Any]]], text: str) 
     return " ".join(parts)[:MAX_TRACE_LINE]
 
 
+# A fix that changes these files changes what is installed, and the fixed code may need it.
+NODE_DEPENDENCY_FILES = frozenset(
+    {"package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"}
+)
+
+
+def dependency_changes(checkout: Path, case: Case) -> list[str]:
+    """The Node manifests and lockfiles the fix commit changed (empty for Python checkouts)."""
+    from ..tools.node import is_node_checkout
+
+    if not is_node_checkout(checkout):
+        return []
+    done = subprocess.run(
+        ["git", "-C", str(checkout), "diff", "--name-only", case.base_commit, case.fix_commit],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return [path for path in done.stdout.split() if Path(path).name in NODE_DEPENDENCY_FILES]
+
+
+# Appended to the fix runs when the fix's own tree does not build: a test the project already had
+# fails to load on it but loads on the base (immer#502 imports a module its commit lacks).
+FIX_BROKEN = "fix_does_not_build"
+BROKEN_RUNS = ("invalid", "error")
+
+
+def fix_verdict(fix_runs: list[str]) -> bool | None:
+    """fail_to_pass from the fix runs; None when the fix tree itself does not build."""
+    if FIX_BROKEN in fix_runs:
+        return None
+    return all(outcome == "passed" for outcome in fix_runs)
+
+
+def _control_test(checkout: Path, test_path: str) -> Path | None:
+    """A copy of an existing project test beside the agents' test, under a name the sandbox runs.
+    Node checkouts only."""
+    from ..tools import node
+
+    if not node.is_node_checkout(checkout):
+        return None
+    target = checkout / test_path
+    nearby = [t for t in node.existing_tests(checkout) if t.parent == target.parent]
+    if not nearby:
+        return None
+    source = nearby[0]
+    suffix = node.EXISTING_TEST.search(source.name)
+    copy = target.parent / f"issue-repro-control{suffix.group(0) if suffix else '.test.js'}"
+    copy.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    return copy
+
+
+def _loads(checkout: Path, control: Path) -> bool:
+    runs = rerun_test(str(checkout), str(control.relative_to(checkout)))["runs"]
+    return runs[-1] not in BROKEN_RUNS
+
+
 def check_against_fix(checkout: Path, case: Case, test_path: str) -> list[str]:
-    """Apply the real fix's source changes, rerun the agents' test, then restore the base."""
+    """Apply the real fix's source changes, rerun the agents' test, then restore the base.
+
+    When the fix also changes a Node manifest or lockfile, those changes are applied and the
+    dependencies reinstalled for the run, then reinstalled again for the base."""
+    from ..tools.isolation import node_binary
+    from .checkout import commit_date
+    from .node_env import install_node_env
+
     git = ["git", "-C", str(checkout)]
-    subprocess.run([*git, "checkout", case.fix_commit, "--", *case.source_files], check=True)
+    deps = dependency_changes(checkout, case)
+    node = Path(node_binary(checkout)) if deps else None
+    # A file the fix deletes (or renames away) cannot be checked out from it: remove it instead.
+    present = [
+        path
+        for path in [*case.source_files, *deps]
+        if subprocess.run(
+            [*git, "cat-file", "-e", f"{case.fix_commit}:{path}"],
+            capture_output=True,
+            check=False,
+        ).returncode
+        == 0
+    ]
+    if present:
+        subprocess.run([*git, "checkout", case.fix_commit, "--", *present], check=True)
+    for path in set(case.source_files) - set(present):
+        (checkout / path).unlink(missing_ok=True)
     try:
-        return list(rerun_test(str(checkout), test_path)["runs"])
+        if deps:
+            install_node_env(checkout, commit_date(checkout, case.fix_commit), node=node)
+        runs = list(rerun_test(str(checkout), test_path)["runs"])
+        control = _control_test(checkout, test_path) if runs[-1] in BROKEN_RUNS else None
+        control_broken_on_fix = control is not None and not _loads(checkout, control)
     finally:
         # The agents' test file is untracked, so a hard reset keeps it.
         subprocess.run([*git, "reset", "--quiet", "--hard", case.base_commit], check=True)
+        if deps:
+            install_node_env(checkout, commit_date(checkout, case.base_commit), node=node)
+    if control is not None:
+        try:
+            if control_broken_on_fix and _loads(checkout, control):
+                runs.append(FIX_BROKEN)
+        finally:
+            control.unlink(missing_ok=True)
+    return runs
 
 
 def run_backtest(

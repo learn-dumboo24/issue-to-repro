@@ -127,28 +127,98 @@ def test_extension(root: Path) -> str:
     return ".test.ts" if (root / "tsconfig.json").exists() else ".test.js"
 
 
-def framework_entry(package_dir: Path, fw: Framework, root: Path | None = None) -> Path:
-    """The framework's own CLI script inside node_modules (run with node, never a shell shim),
-    looked up like Node does: the package's node_modules, then each parent's up to `root`."""
+def bin_script(
+    package_dir: Path, name: str, root: Path | None = None, command: str | None = None
+) -> Path | None:
+    """A package's CLI script (`command`, by default the package's name) inside node_modules, run
+    with node, never a shell shim, and looked up like Node does: the package's node_modules, then
+    each parent's up to `root`."""
     root = root or package_dir
     directory = package_dir
     while True:
-        package = directory / "node_modules" / fw.value
+        package = directory / "node_modules" / name
         data = package_json(package)
         bin_field = data.get("bin")
         rel: str | None = None
         if isinstance(bin_field, str):
             rel = bin_field
         elif isinstance(bin_field, dict):
-            rel = bin_field.get(fw.value) or next(iter(bin_field.values()), None)
+            rel = bin_field.get(command or name) or next(iter(bin_field.values()), None)
         if rel and (package / rel).is_file():
             return package / rel
         if directory == root or root not in directory.parents:
-            break
+            return None
         directory = directory.parent
-    raise ValueError(
-        f"{fw.value} is not installed in {package_dir}/node_modules; prepare the checkout"
-    )
+
+
+def framework_entry(package_dir: Path, fw: Framework, root: Path | None = None) -> Path:
+    """The framework's CLI script (see bin_script)."""
+    entry = bin_script(package_dir, fw.value, root)
+    if entry is None:
+        raise ValueError(
+            f"{fw.value} is not installed in {package_dir}/node_modules; prepare the checkout"
+        )
+    return entry
+
+
+# Type-level tests. A runtime test runner does not check types: vitest's expectTypeOf and
+# assertType are no-ops at runtime, and its own typecheck mode can report a file as passing while
+# tsc finds errors in it. So a test file with type assertions is also checked with the project's
+# tsc, and a type error inside the test file counts as a failure.
+TYPE_ASSERTION = re.compile(r"\bexpectTypeOf\b|\bassertType\b|@ts-expect-error|\bexpectType\b")
+TSCONFIG_NAMES = ("tsconfig.test.json", "tsconfig.spec.json", "tsconfig.json")
+TYPE_CHECK_CONFIG = ".issue-repro-tsconfig.json"
+# Unused locals or parameters are style errors under strict configs, not the bug.
+UNUSED_CODES = frozenset({"TS6133", "TS6138", "TS6192", "TS6196", "TS6198", "TS6205"})
+TSC_ERROR = re.compile(
+    r"^(?P<path>.+?)\((?P<line>\d+),(?P<col>\d+)\): error (?P<code>TS\d+): (?P<msg>.*)$"
+)
+
+
+def is_type_test(text: str) -> bool:
+    return bool(TYPE_ASSERTION.search(text))
+
+
+def tsconfig_for(root: Path, target: Path) -> Path | None:
+    """The nearest tsconfig above the test file, preferring a test-specific one at each level."""
+    directory = target.parent
+    while True:
+        for name in TSCONFIG_NAMES:
+            if (directory / name).is_file():
+                return directory / name
+        if directory == root or root not in directory.parents:
+            return None
+        directory = directory.parent
+
+
+def type_check_config(base: Path, target: Path) -> dict[str, Any]:
+    """A tsconfig that checks only the test file (and what it imports) with the project's
+    settings, without emitting and without failing on unused names."""
+    return {
+        "extends": f"./{base.name}",
+        "files": [str(target.relative_to(base.parent))],
+        "include": [],
+        "compilerOptions": {
+            "noEmit": True,
+            "composite": False,
+            "incremental": False,
+            "noUnusedLocals": False,
+            "noUnusedParameters": False,
+        },
+    }
+
+
+def type_errors(output: str, cwd: Path, target: Path) -> list[str]:
+    """tsc's errors located in the test file, as `line:col TSxxxx message`."""
+    errors = []
+    for line in output.splitlines():
+        match = TSC_ERROR.match(line.strip())
+        if not match or match["code"] in UNUSED_CODES:
+            continue
+        if (cwd / match["path"]).resolve() != target.resolve():
+            continue
+        errors.append(f"{match['line']}:{match['col']} {match['code']} {match['msg']}")
+    return errors
 
 
 def test_arguments(fw: Framework, relpath: str) -> list[str]:
@@ -180,21 +250,35 @@ def find_report(output: str) -> dict[str, Any] | None:
     return None
 
 
-def _counted(test: dict[str, Any]) -> bool:
+def _counted(test: dict[str, Any], type_failures: frozenset[str] = frozenset()) -> bool:
     """Whether a result counts. Vitest's typecheck mode (on in some projects' configs) adds a
     type-only twin of every test that passes whenever the file compiles, so a passing twin says
-    nothing about the bug. A failing one is a real type error and still counts."""
+    nothing about the bug. A failing one is a real type error and still counts, and then the
+    runtime twin's pass does not: a type-level test passes at runtime by design (zod#5678)."""
     meta = test.get("meta") or {}
-    return not (meta.get("typecheck") and test.get("status") == "passed")
+    if meta.get("typecheck"):
+        return test.get("status") != "passed"
+    return not (test.get("status") == "passed" and test.get("title") in type_failures)
+
+
+def _type_failures(report: dict[str, Any]) -> frozenset[str]:
+    """Titles of tests whose typecheck twin failed."""
+    return frozenset(
+        str(t.get("title"))
+        for suite in report.get("testResults") or []
+        for t in suite.get("assertionResults") or []
+        if (t.get("meta") or {}).get("typecheck") and t.get("status") == "failed" and t.get("title")
+    )
 
 
 def _tally(report: dict[str, Any]) -> tuple[int, int, int]:
     """(total, failed, passed) over the results that count."""
+    failures = _type_failures(report)
     tests = [
         t
         for suite in report.get("testResults") or []
         for t in suite.get("assertionResults") or []
-        if _counted(t)
+        if _counted(t, failures)
     ]
     if not tests and not any(s.get("assertionResults") for s in report.get("testResults") or []):
         return (
@@ -244,11 +328,12 @@ def failure_summary(output: str, limit: int = 4_000) -> str:
     if report is None:
         return output[-limit:]
     lines: list[str] = []
+    failures = _type_failures(report)
     for suite in report.get("testResults") or []:
         if suite.get("message"):
             lines.append(str(suite["message"]))
         for test in suite.get("assertionResults") or []:
-            if not _counted(test):
+            if not _counted(test, failures):
                 continue
             name = test.get("fullName") or test.get("title") or "test"
             lines.append(f"{test.get('status', '?')}: {name}")
@@ -258,12 +343,94 @@ def failure_summary(output: str, limit: int = 4_000) -> str:
     return ("\n".join(lines) + "\n" + counts)[-limit:]
 
 
-def setup_note(root: Path) -> str:
-    """One line for the agents: the project's test runner and how to name the test file."""
+IMPORT_LINE = re.compile(r"^\s*(import\b|\}?\s*from\s+['\"]|.*\brequire\(['\"])")
+MAX_HEADER_LINES = 15
+
+
+def existing_tests(root: Path) -> list[Path]:
+    """The project's own test files, outside node_modules and the tool's own tests."""
+    found = []
+    for path in root.rglob("*"):
+        if {"node_modules", ".git"} & set(path.parts):
+            continue
+        in_tests_dir = (
+            {"__tests__", "test", "tests"} & set(path.parts[len(root.parts) : -1])
+            and not any("fixture" in part for part in path.parts)
+            and re.search(r"\.[cm]?[jt]sx?$", path.name)
+            and not path.name.endswith(".d.ts")
+        )
+        if not (EXISTING_TEST.search(path.name) or in_tests_dir):
+            continue
+        if not TEST_NAME.match(path.name) and path.is_file():
+            found.append(path)
+    return sorted(found)
+
+
+def example_test(root: Path, issue_text: str) -> tuple[str, str] | None:
+    """An existing test to copy conventions from, and its import lines: the test whose file name
+    shares the most words with the issue, else the first. It saves the reproducer a search."""
+    tests = existing_tests(root)
+    if not tests:
+        return None
+    text = issue_text.lower()
+
+    def score(path: Path) -> int:
+        """How many words of the file name appear in the issue (stringifyQuery has query)."""
+        stem = path.name.split(".")[0]
+        parts = {p.lower() for p in re.split(r"[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])", stem)}
+        return sum(1 for part in parts if len(part) >= 3 and part in text)
+
+    best = max(tests, key=score)
+    try:
+        lines = best.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    head = lines[:40]
+    last = max((i for i, line in enumerate(head) if IMPORT_LINE.match(line)), default=-1)
+    if last < 0:
+        return None
+    header = head[: last + 1][:MAX_HEADER_LINES]
+    return str(best.relative_to(root)), "\n".join(header)
+
+
+def config_notes(root: Path) -> list[str]:
+    """Facts from the vitest config that change how a test is written."""
+    text = ""
+    for config in sorted(root.glob("vitest.*")) + sorted(root.glob("vite.config.*")):
+        try:
+            text += config.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+    notes = []
+    if re.search(r"\bglobals\s*:\s*true", text):
+        notes.append("describe, it and expect are globals, so no import is needed.")
+    return notes
+
+
+def setup_note(root: Path, issue_text: str = "") -> str:
+    """The agents' setup lines: the project's test runner, how to name the test file, and an
+    existing test's imports to copy, so the reproducer need not search for its conventions."""
     fw = project_framework(root)
     runner = fw.value if fw else "an unknown test runner"
-    return (
+    note = (
         f"This is a JavaScript/TypeScript project tested with {runner}. Name the test file "
         f"issue-repro-<issue number>{test_extension(root)} and put it where the project keeps "
         "its tests, so the runner's configuration picks it up."
     )
+    notes = config_notes(root)
+    if bin_script(root, "typescript", root, "tsc"):
+        notes.append(
+            "Type assertions (expectTypeOf, assertType, // @ts-expect-error) are checked: the run "
+            "also type-checks the test file with the project's tsc, and a type error in it fails "
+            "the test."
+        )
+    if notes:
+        note += " " + " ".join(notes)
+    example = example_test(root, issue_text)
+    if example:
+        path, header = example
+        note += (
+            f" An existing test, {path}, imports the code under test like this; use the same "
+            f"import paths relative to where you put your file:\n```\n{header}\n```"
+        )
+    return note

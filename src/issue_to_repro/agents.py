@@ -69,6 +69,14 @@ Rules for the test:
 - Assert the one property the issue says is wrong. Do not pin exact whole output (full strings,
   layout, whitespace, ordering) beyond what the issue spells out: a correct fix may produce it
   differently.
+- When the complaint is a crash, an exception, a hang or a warning, assert only that this one
+  no longer happens: check for its error type or message, not that nothing at all is thrown, and
+  do not also assert the value the reporter hopes to get back. Maintainers often stop the crash
+  and decide the result differently, sometimes by throwing a clear error instead.
+- When the complaint is about a type (an inferred or declared type, a type error that should or
+  should not appear), assert the type with expectTypeOf, assertType or // @ts-expect-error, not
+  the runtime value: the fix may change only types. The run type-checks such a file with the
+  project's tsc and counts a type error inside it as a failure.
 - Every test in the file must fail on the current code; run_reproduction rejects a file where any
   test passes. One test per expected behaviour, no debug prints, no commentary about attempts.
 Call give_up instead of writing a test when the bug needs something the sandbox cannot provide
@@ -90,6 +98,12 @@ OF THE REPORTED BUG. Accept only if all of these hold:
   the failure does not need (unused setup, prints, extra options);
 - it does not pin exact output (whole strings, layout, whitespace, ordering) that the issue does
   not spell out; a different correct fix must still pass it;
+- when the complaint is a crash, exception, hang or warning, it asserts only that this one no
+  longer happens (by its error type or message, not that nothing is thrown), not also the result
+  the reporter hopes for;
+- when the complaint is about a type, it asserts the type (expectTypeOf, assertType,
+  // @ts-expect-error), and any type error in the output is that asserted mismatch, not a wrong
+  import or an unrelated compile error;
 - it does not depend on network, time or randomness, and tests nothing the issue does not say.
 Use read_file if you need to check the code under test. Then call submit_review once: accept true
 or false, and if false, one concrete fix the reproducer can make.
@@ -102,8 +116,9 @@ anyone else sees it.
   report without a verified test; not_a_bug if triage labelled it anything other than bug.
 - headline: one plain sentence on what you found. No hedging words such as "likely" or "might";
   say what is known and what is not.
-- locations: the code involved, as path:line or path:start-end from the facts. Always give at
-  least one; the maintainer starts there.
+- locations: the code involved, as path:line or path:start-end from the facts, each string a bare
+  path with no words added. Always give at least one; the maintainer starts there. For a feature
+  with no code yet, give the file where it would go or the closest existing one.
 - tried: what was run and what happened, in one or two sentences; empty if nothing was run.
 - missing: what would make it reproducible, from this list only: {", ".join(MISSING_ITEMS)}.
   Use "none" only when nothing is missing.
