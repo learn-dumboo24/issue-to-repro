@@ -41,7 +41,7 @@ the rendered comment.
 | 2. Reach | 60% of reproducible bugs, 8+ repositories | 70 of 106 issues (66%), 70 of 80 triaged bugs (88%), 9 repositories | Yes |
 | 3. Zero setup | 90% of Python projects with no config | 106 of 106 checkouts built and ran a test with no config | Yes |
 | 4. Useful when it fails | Report names the code and what is missing | 34 of 34 issues with no test claimed (run 1: 40 of 40) | Yes, by an automatic check; human review still to do |
-| 5. Cost and time | Under $0.50 and 5 minutes per issue | Not measured in this run | Open |
+| 5. Cost and time | Under $0.50 and 5 minutes per issue | Estimated $0.27 and 3.8 minutes median for the default team ([details](cost-and-time.md)) | Yes on the estimate; misses on time if reasoning runs twice as long |
 
 Bar 4 is checked in code (`issue_to_repro.report.is_useful`): the report must point at a file in the
 repository, and unless the issue is a feature request or a duplicate, it must name what is missing

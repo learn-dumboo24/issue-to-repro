@@ -61,6 +61,13 @@ def build_parser() -> argparse.ArgumentParser:
     reporter.add_argument("--case-dir", required=True)
     status = backtest_commands.add_parser("status", help="Progress of each case directory")
     status.add_argument("--eval-dir", required=True)
+    estimate = backtest_commands.add_parser(
+        "estimate", help="Estimate the team's API cost and model time for agent-run cases"
+    )
+    estimate.add_argument(
+        "--case-dir", action="append", required=True, help="An agent-run case directory; repeat"
+    )
+    estimate.add_argument("--out", help="Also write one JSON line per case here")
     report = backtest_commands.add_parser("report", help="Summarise a results file as Markdown")
     report.add_argument("--results", required=True, help="Results .jsonl")
     report.add_argument("--title", default="Backtest results")
@@ -223,6 +230,8 @@ def main(argv: list[str] | None = None) -> None:
 
         for row in status(args.eval_dir):
             print(json.dumps(row))
+    elif args.backtest_command == "estimate":
+        _estimate(args.case_dir, args.out)
     elif args.backtest_command == "run":
         _backtest_run(args.dataset, args.source, args.out, args.issues, args.limit, args.trace)
     else:
@@ -270,6 +279,20 @@ def _tool(name: str, case_dir: str, args_json: str, test_file: str | None) -> No
     if test_file:
         args["test_code"] = Path(test_file).read_text(encoding="utf-8")
     print(json.dumps(run_tool(case_dir, name, args), indent=1, ensure_ascii=False))
+
+
+def _estimate(case_dirs: list[str], out: str | None) -> None:
+    import json
+    from pathlib import Path
+
+    from .backtest.estimate import Assumptions, estimate_case, summarize
+    from .config import get_settings
+
+    settings = get_settings()
+    rows = [estimate_case(d, settings, Assumptions()) for d in case_dirs]
+    if out:
+        Path(out).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    print(json.dumps(summarize(rows), indent=1))
 
 
 def _agent_eval(args: argparse.Namespace) -> None:
