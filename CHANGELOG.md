@@ -21,8 +21,14 @@ All notable changes are listed here. The format follows
 - Zero-setup environments: Python version by commit date, dependencies pinned to releases before
   the commit, test extras and dependency groups from several formats, fixes for old commits.
 - The sandbox never counts a pytest crash as a reproduction.
+- The webhook service only offers a test for posting if the reviewer accepted it, and shadow runs
+  record the team's triage label and the reviewer's decision.
 
 ### Added
+- One-step install for any repository: copy `examples/issue-to-repro.yml` and add an
+  `ANTHROPIC_API_KEY` secret. A maintainer comments `/repro` on an issue to run the team (result on
+  the workflow run page, nothing posted) and `/repro post` to post it. The reusable workflow keeps
+  the key and write access in separate jobs; `action check | run | comment` are its CLI steps.
 - Backtest on 106 fixed issues from 9 Python projects with every agent on Claude Opus 5.5
   ([`results/team-opus/`](results/team-opus/README.md)): 70 of 72 claimed tests confirmed by the
   real fix, 70 of 106 issues verified, 106 of 106 checkouts set up with no config, and every

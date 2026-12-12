@@ -144,6 +144,24 @@ def build_parser() -> argparse.ArgumentParser:
     dash.add_argument("--trace", help="Span file to show the per-agent breakdown for")
     dash.add_argument("--out", required=True, help="Output .html")
 
+    action = commands.add_parser("action", help="GitHub Actions: /repro and /repro post")
+    action_commands = action.add_subparsers(dest="action_command", required=True)
+    action_check = action_commands.add_parser(
+        "check", help="Print the /repro request in an issue_comment event as JSON"
+    )
+    action_check.add_argument("--event", required=True, help="The event file ($GITHUB_EVENT_PATH)")
+    action_run = action_commands.add_parser(
+        "run", help="Run the team on the event's issue (needs SANDBOX=docker)"
+    )
+    action_run.add_argument("--event", required=True, help="The event file ($GITHUB_EVENT_PATH)")
+    action_run.add_argument("--checkout", required=True, help="The repository's checkout")
+    action_run.add_argument("--out", required=True, help="Folder for result.json and summary.md")
+    action_comment = action_commands.add_parser(
+        "comment", help="Print the issue comment for a stored result"
+    )
+    action_comment.add_argument("--result", required=True, help="result.json from action run")
+    action_comment.add_argument("--event", required=True, help="The /repro post event file")
+
     serve = commands.add_parser("serve", help="Run the GitHub webhook service")
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8080)
@@ -163,6 +181,8 @@ def main(argv: list[str] | None = None) -> None:
         _dataset_build(args.repo, args.checkout, args.since, args.out)
     elif args.command == "serve":
         _serve(args.host, args.port)
+    elif args.command == "action":
+        _action(args)
     elif args.command == "dashboard":
         _dashboard(args.run, args.retrieval, args.trace, args.out)
     elif args.command == "demo":
@@ -474,6 +494,46 @@ def _backtest_report(results: str, title: str, out: str | None) -> None:
         print(f"wrote {out}")
     else:
         print(markdown, end="")
+
+
+def _action(args: argparse.Namespace) -> None:
+    import json
+    from dataclasses import asdict
+    from pathlib import Path
+
+    from . import action
+
+    event = json.loads(Path(args.event).read_text(encoding="utf-8"))
+    request = action.request_from_event(event)
+    if args.action_command == "check":
+        found = asdict(request) | {"maintainer": request.from_maintainer} if request else {}
+        print(json.dumps(found))
+        return
+    if request is None:
+        raise SystemExit("the event is not a /repro comment on an issue")
+    if args.action_command == "comment":
+        stored = action.load_result(Path(args.result), request.repo, request.issue)
+        print(action.comment_body(stored, request.actor))
+        return
+
+    from .backtest.checkout import install_env, standalone_python
+    from .backtest.runner import run_prompt_team
+    from .config import get_settings
+
+    settings = get_settings()
+    checkout = Path(args.checkout).resolve()
+    ran = action.run_issue(
+        request,
+        checkout,
+        settings,
+        install=lambda target: install_env(target, standalone_python()),
+        run_prompt=run_prompt_team,
+    )
+    out = Path(args.out)
+    action.write_result(ran, out)
+    text = action.summary(asdict(ran))
+    (out / "summary.md").write_text(text + "\n", encoding="utf-8")
+    print(text)
 
 
 def _serve(host: str, port: int) -> None:

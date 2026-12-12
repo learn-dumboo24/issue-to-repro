@@ -44,7 +44,8 @@ def reproduce_issue(action: Reproduce, deps: Deps) -> Draft:
     run = deps.run(issue_prompt(ref, issue["title"], issue["body"], checkout), deps.settings)
     attempts = [r["result"] for r in run.repro_results if r.get("status") == "ok"]
     last = attempts[-1] if attempts else None
-    reproduced = last is not None and last["verdict"] == "reproduced"
+    # Postable only if the sandbox reproduced it and the reviewer accepted the test.
+    reproduced = last is not None and last["verdict"] == "reproduced" and run.accepted is True
     draft = Draft(
         repo=action.repo,
         issue_number=action.issue_number,

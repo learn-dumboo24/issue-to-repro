@@ -59,7 +59,7 @@ our own sandbox and the flow is controlled in code.
 | 2. Wider backtest (done: 106 issues, 9 repos) | 100 or more fixed bugs from 8 or more Python repos, frozen and re-runnable; report per repo | 2 (and measures 1) |
 | 3. Zero-setup environments (done) | Detects uv, pip, Poetry, Hatch, tox and nox setups; installs test extras; caches environments per commit | 3 |
 | 4. Useful non-reproductions (done) | Structured reports: code located, what was tried, what is missing, a drafted question for the reporter | 4 |
-| **5. One-step install** | A GitHub Action any repo can add with its own Anthropic key: `/repro` comment trigger, maintainer approval, nothing posted without it | Makes 1 to 5 usable |
+| **5. One-step install (built, not yet run live)** | A GitHub Action any repo can add with its own Anthropic key: `/repro` comment trigger, maintainer approval, nothing posted without it | Makes 1 to 5 usable |
 | 6. Beyond Python | JavaScript and TypeScript (Vitest, Jest) | 2 |
 
 Results per repository are in [results/team-opus](../results/team-opus/README.md).

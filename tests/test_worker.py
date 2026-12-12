@@ -15,11 +15,11 @@ FAILING = "from demo import add\n\ndef test_add():\n    assert add(2, 2) == 4\n"
 ISSUE = {"title": "add() subtracts", "body": "add(2, 2) returns 0"}
 
 
-def make_deps(tmp_path, workspace, code=FAILING, sandbox="docker", prompts=None):
+def make_deps(tmp_path, workspace, code=FAILING, sandbox="docker", prompts=None, accepted=True):
     def run(prompt, settings):
         if prompts is not None:
             prompts.append(prompt)
-        agent_run = AgentRun(final_text="Reproduced: add subtracts.")
+        agent_run = AgentRun(final_text="Reproduced: add subtracts.", accepted=accepted)
         if code is not None:
             result = run_reproduction(str(workspace), "test_issue_repro_7.py", code)
             agent_run.repro_results.append({"status": "ok", "result": result})
@@ -49,6 +49,13 @@ def test_no_reproduction_is_stored_but_never_postable(tmp_path, workspace):
     deps = make_deps(tmp_path, workspace, code=None)
     draft = reproduce_issue(Reproduce("o/r", 7, 99), deps)
     assert (draft.status, draft.verdict, draft.test_code) == ("not_reproduced", "no_attempt", None)
+
+
+def test_a_test_the_reviewer_rejected_is_never_postable(tmp_path, workspace):
+    deps = make_deps(tmp_path, workspace, accepted=False)
+    draft = reproduce_issue(Reproduce("o/r", 7, 99), deps)
+    assert (draft.status, draft.verdict) == ("not_reproduced", "reproduced")
+    assert not handle(Approve("o/r", 7, "maintainer", 99), deps).posted
 
 
 def test_refuses_to_run_live_issues_outside_the_docker_sandbox(tmp_path, workspace):

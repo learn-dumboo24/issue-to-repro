@@ -1,0 +1,27 @@
+# Add issue-to-repro to a repository: copy this file to .github/workflows/issue-to-repro.yml and
+# add an ANTHROPIC_API_KEY repository secret (Settings > Secrets and variables > Actions).
+#
+# Then, on any issue:
+#   /repro       runs the agent team; the result appears on the workflow run page. Nothing is posted.
+#   /repro post  posts that result on the issue.
+# Only people with write access can use either command.
+name: issue-to-repro
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+jobs:
+  repro:
+    # Skip every other comment before a runner starts.
+    if: ${{ !github.event.issue.pull_request && startsWith(github.event.comment.body, '/repro') }}
+    uses: learn-dumboo24/issue-to-repro/.github/workflows/repro.yml@main
+    with:
+      tool_ref: main  # keep in step with the ref after @ above
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

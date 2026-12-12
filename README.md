@@ -64,6 +64,22 @@ under `workspace/`, and drop `--dry-run`. Each agent's model and effort can be c
 `TRIAGER_MODEL`, `REPRODUCER_MODEL`, `REVIEWER_MODEL`, `REPORTER_MODEL` and the matching
 `*_EFFORT` settings.
 
+## Use it on your repository
+
+Copy [`examples/issue-to-repro.yml`](examples/issue-to-repro.yml) to `.github/workflows/` and add an
+`ANTHROPIC_API_KEY` repository secret. Then, on any issue, someone with write access comments:
+
+- `/repro` to run the agent team on the issue. The test runs in the Docker sandbox on GitHub's
+  runner, and the result (the failing test, or the report on why there is none) appears on the
+  workflow run page. **Nothing is posted.** The comment gets 👀 when the run starts and 🚀 when the
+  result is ready.
+- `/repro post` to post that result on the issue, with a line saying who asked for it.
+
+The workflow ([`.github/workflows/repro.yml`](.github/workflows/repro.yml)) keeps the Claude key and
+write access in separate jobs: the job that holds the key has a read-only token and posts nothing,
+and the jobs that can write run no code from the repository. Comments from people without write
+access, and comments on pull requests, are ignored.
+
 ## Zero setup
 
 The target repository needs no config. For each checkout the tool picks a Python version that fits

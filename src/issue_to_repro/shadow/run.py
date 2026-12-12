@@ -31,7 +31,7 @@ class ShadowResult:
     url: str
     created_at: str
     commit: str | None  # the default-branch commit the agents worked on
-    classification: str  # the classifier's first word, e.g. "bug" or "feature_request"
+    classification: str  # the triage label, e.g. "bug" or "feature_request"
     verdict: str  # sandbox verdict of the last attempt, or no_attempt / setup_error
     attempts: int
     test_path: str | None
@@ -45,9 +45,11 @@ class ShadowResult:
     report: str
     error: str | None = None
     trace: list[str] = field(default_factory=list)
+    accepted: bool | None = None  # the reviewer's decision on the last sandbox-verified test
 
 
 def classification(trace: list[str]) -> str:
+    """The label from an older pipeline's trace, for runs with no structured triage."""
     for line in trace:
         if line.startswith("[classifier] "):
             words = re.findall(r"[a-z_]+", line.removeprefix("[classifier] ").lower())
@@ -100,7 +102,7 @@ def run_candidate(
     return ShadowResult(
         **common,
         commit=commit,
-        classification=classification(run.trace),
+        classification=(run.triage or {}).get("label") or classification(run.trace),
         verdict=last["verdict"] if last else "no_attempt",
         attempts=len(attempts),
         test_path=last["test_path"] if last else None,
@@ -112,6 +114,7 @@ def run_candidate(
         stopped=run.stopped,
         report=run.final_text[:MAX_REPORT_CHARS],
         trace=run.trace[:MAX_TRACE_STEPS],
+        accepted=run.accepted,
     )
 
 

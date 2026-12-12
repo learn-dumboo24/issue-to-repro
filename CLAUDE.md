@@ -32,6 +32,8 @@ reporter) on the Claude Messages API; the loop is our own code in `team.py`.
 - `src/issue_to_repro/agents.py`: each agent's system prompt and terminal-tool schema
 - `src/issue_to_repro/team.py`: the fixed pipeline and tool loop; `report.py` renders the
   maintainer's comment from the reporter's structured fields
+- `src/issue_to_repro/action.py` + `.github/workflows/repro.yml`: the `/repro` GitHub Actions
+  install; keep the key and write tokens in separate jobs (a test checks this)
 - `src/issue_to_repro/tools/`: deterministic tools (sandbox runner, code search, GitHub)
 - `src/issue_to_repro/config.py`: all settings, via env vars / `.env`
 - `src/issue_to_repro/backtest/`: mining, dataset, checkout, runner, report
