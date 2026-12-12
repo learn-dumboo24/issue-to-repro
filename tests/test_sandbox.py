@@ -78,7 +78,9 @@ def test_classify_run_exit_codes():
     assert classify_run(1, "passed\n1 failed in 0.1s") is RunOutcome.FAILED  # not one summary
     assert classify_run(1, "E   ModuleNotFoundError: No module named 'x'") is RunOutcome.INVALID
     # pytest crashed before running anything: exit 1, but no test was reported as failing.
-    crash = "Traceback (most recent call last):\nModuleNotFoundError: No module named 'pkg_resources'"
+    crash = (
+        "Traceback (most recent call last):\nModuleNotFoundError: No module named 'pkg_resources'"
+    )
     assert classify_run(1, crash) is RunOutcome.ERROR
     assert classify_run(1, "FAILED test_x.py::test_a - assert False") is RunOutcome.FAILED  # -qq
     assert classify_run(2, "error during collection") is RunOutcome.INVALID

@@ -118,6 +118,38 @@ def review_prompt(case_dir: str | Path) -> str:
     )
 
 
+def report_facts(case_dir: str | Path) -> dict[str, Any]:
+    """The facts the team hands its reporter, rebuilt from the case directory."""
+    from ..team import final_result
+
+    case_dir = Path(case_dir)
+    run = load_run(case_dir)
+    facts: dict[str, Any] = {"triage": run.triage}
+    if run.triage is not None and run.triage.get("label") == "bug":
+        give_up = case_dir / "give_up.json"
+        reviews = sorted(case_dir.glob("review-*.json"), key=lambda p: int(p.stem.split("-")[1]))
+        facts["reproduction"] = {
+            "rounds": max(1, len(reviews)),
+            "gave_up": json.loads(give_up.read_text(encoding="utf-8"))
+            if give_up.exists()
+            else None,
+            "review": json.loads(reviews[-1].read_text(encoding="utf-8")) if reviews else None,
+        }
+    facts["result"] = final_result(run)
+    return facts
+
+
+def report_prompt(case_dir: str | Path) -> str:
+    """The reporter's task for a case, exactly as the team builds it."""
+    case_dir = Path(case_dir)
+    prompt = (case_dir / "task.md").read_text(encoding="utf-8")
+    return (
+        f"{agents.REPORTER_SYSTEM}\n\n---\n\n{prompt}\n\n"
+        "Facts (from the pipeline, verified where it says so):\n"
+        + json.dumps(report_facts(case_dir), indent=1)
+    )
+
+
 def load_run(case_dir: str | Path) -> AgentRun:
     """What the agents did for one case, from the logs and hand-offs in its directory."""
     case_dir = Path(case_dir)
@@ -133,8 +165,12 @@ def load_run(case_dir: str | Path) -> AgentRun:
     if reviews:
         last = json.loads(reviews[-1].read_text(encoding="utf-8"))
         run.accepted = bool(last["accept"])
-    report = case_dir / "report.md"
-    run.final_text = report.read_text(encoding="utf-8") if report.exists() else ""
+    report = case_dir / "report.json"
+    if report.exists():
+        from ..team import final_result, render_report
+
+        run.report = json.loads(report.read_text(encoding="utf-8"))
+        run.final_text = render_report(run, final_result(run))
     if run.triage is None:
         run.stopped = "triage_missing"
     run.cost_unpriced = True  # agents outside this process report no token counts here

@@ -48,7 +48,7 @@ def test_markdown(tmp_path):
     md = render_markdown(load_results(path), "Click")
     assert md.startswith("# Click")
     assert "**Verified reproductions: 1/4 (25%)**" in md
-    assert "| o/r#1 | reproduced | ✅ |" in md and "| o/r#2 | reproduced | ❌ |" in md
+    assert "| o/r#1 |  | reproduced | ✅ |" in md and "| o/r#2 |  | reproduced | ❌ |" in md
     assert "llm_call_limit" in md and "boom" in md
     assert "| Models (coordinator/worker) | m1/m2 |" in md
 

@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from . import agents
+from . import agents, report
 from .backtest.pricing import cost_usd
 from .backtest.runner import AgentRun, trace_line
 from .config import Settings
@@ -308,23 +308,31 @@ class Team:
                     return result.terminal
         return None
 
-    def report(self, issue: str, facts: dict[str, Any]) -> str:
+    def report(self, issue: str, facts: dict[str, Any]) -> dict[str, Any] | None:
+        """The reporter's structured report (agents.SUBMIT_REPORT), or None if it gave none."""
         s = self.settings
         content = (
             f"{issue}\n\nFacts (from the pipeline, verified where it says so):\n"
             + json.dumps(facts, indent=1)
         )
+        messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
         with agent_span("reporter"):
-            result = self.loop(
-                "reporter",
-                s.reporter_model,
-                s.reporter_effort,
-                agents.REPORTER_SYSTEM,
-                [],
-                [{"role": "user", "content": content}],
-                0,
-            )
-        return result.text
+            for nudge in (False, True):
+                if nudge:
+                    add_user(messages, [text_block("Call submit_report now.")])
+                result = self.loop(
+                    "reporter",
+                    s.reporter_model,
+                    s.reporter_effort,
+                    agents.REPORTER_SYSTEM,
+                    [],
+                    messages,
+                    0,
+                    agents.SUBMIT_REPORT,
+                )
+                if result.terminal is not None:
+                    return result.terminal
+        return None
 
 
 def run_team(prompt: str, settings: Settings, client: ModelClient | None = None) -> AgentRun:
@@ -334,13 +342,14 @@ def run_team(prompt: str, settings: Settings, client: ModelClient | None = None)
     facts: dict[str, Any] = {}
     try:
         triage = team.triage(prompt)
-        facts["triage"] = triage
+        facts["triage"] = run.triage = triage
         if triage is None:
             run.stopped = "triage_missing"
         elif triage["label"] == "bug":
             facts["reproduction"] = team.reproduce(prompt, triage)
-        facts["result"] = final_result(run)
-        run.final_text = team.report(prompt, facts)
+        facts["result"] = result = final_result(run)
+        run.report = team.report(prompt, facts)
+        run.final_text = render_report(run, result)
     except StopRun as stop:
         run.stopped = stop.reason
     except Exception as exc:
@@ -350,6 +359,20 @@ def run_team(prompt: str, settings: Settings, client: ModelClient | None = None)
         run.stopped = reason
     run.triage = facts.get("triage")
     return run
+
+
+def render_report(run: AgentRun, result: dict[str, Any]) -> str:
+    """The maintainer's Markdown. The heading and the test come from `result`, not the model."""
+    if run.report is None:
+        return ""
+    label = run.triage["label"] if run.triage else None
+    return report.render(
+        run.report,
+        verified=result["verified"],
+        label=label,
+        test_path=result.get("test_path"),
+        test_code=result.get("test_code"),
+    )
 
 
 def final_result(run: AgentRun) -> dict[str, Any]:

@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..report import is_useful
+
 
 @dataclass(frozen=True)
 class Summary:
@@ -20,6 +22,9 @@ class Summary:
     latency_p50_s: float
     latency_p95_s: float
     models: frozenset[str] = frozenset()
+    not_verified: int = 0  # cases without a fix-confirmed test
+    useful_failures: int = 0  # ...whose report names the code and what is missing (bar 4)
+    measured: bool = True  # token counts and latencies were recorded for every case
 
     @property
     def verified_rate(self) -> float:
@@ -62,8 +67,12 @@ def load_results(path: str | Path) -> list[dict[str, Any]]:
 
 
 def summarize(results: list[dict[str, Any]]) -> Summary:
-    tokens = [r["prompt_tokens"] + r["output_tokens"] for r in results]
-    latencies = sorted(r["latency_s"] for r in results)
+    measured = all(
+        r.get("prompt_tokens") is not None and r.get("latency_s") is not None for r in results
+    )
+    tokens = [(r["prompt_tokens"] or 0) + (r["output_tokens"] or 0) for r in results]
+    latencies = sorted(r["latency_s"] or 0.0 for r in results)
+    failures = [r for r in results if r["fail_to_pass"] is not True]
     return Summary(
         cases=len(results),
         verified=sum(1 for r in results if r["fail_to_pass"] is True),
@@ -74,6 +83,9 @@ def summarize(results: list[dict[str, Any]]) -> Summary:
         latency_p50_s=_percentile(latencies, 50),
         latency_p95_s=_percentile(latencies, 95),
         models=frozenset(r["models"] for r in results if r.get("models")),
+        not_verified=len(failures),
+        useful_failures=sum(1 for r in failures if is_useful(r.get("report"), r.get("label"))),
+        measured=measured,
     )
 
 
@@ -97,19 +109,36 @@ def render_markdown(results: list[dict[str, Any]], title: str) -> str:
             f"{interval_text(s.precision_interval)}) |"
         ),
         f"| Outcomes | {', '.join(f'{k}: {v}' for k, v in s.verdicts.items())} |",
-        f"| Tokens, total / per case | {s.total_tokens:,} / {s.tokens_per_case:,.0f} |",
-        f"| Latency per case, p50 / p95 | {s.latency_p50_s:.0f}s / {s.latency_p95_s:.0f}s |",
+        (
+            f"| Useful non-reproductions (code and what is missing named) | {s.useful_failures} "
+            f"of {s.not_verified} |"
+        ),
+        *(
+            [
+                f"| Tokens, total / per case | {s.total_tokens:,} / {s.tokens_per_case:,.0f} |",
+                f"| Latency per case, p50 / p95 | {s.latency_p50_s:.0f}s / {s.latency_p95_s:.0f}s |",
+            ]
+            if s.measured
+            else ["| Tokens and latency | not recorded |"]
+        ),
         "",
         "## Cases",
         "",
-        "| Case | Verdict | Fail→pass | Attempts | LLM calls | Tokens | Time | Stopped |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Case | Label | Verdict | Fail→pass | Attempts | LLM calls | Tokens | Time | Stopped |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         f2p = {True: "✅", False: "❌", None: "–"}[r["fail_to_pass"]]
+        tokens = (
+            f"{r['prompt_tokens'] + r['output_tokens']:,}"
+            if r["prompt_tokens"] is not None
+            else "–"
+        )
+        latency = f"{r['latency_s']:.0f}s" if r["latency_s"] is not None else "–"
+        calls = r["llm_calls"] if r["llm_calls"] is not None else "–"
         lines.append(
-            f"| {r['case_id']} | {r['verdict']} | {f2p} | {r['attempts']} | {r['llm_calls']} "
-            f"| {r['prompt_tokens'] + r['output_tokens']:,} | {r['latency_s']:.0f}s "
+            f"| {r['case_id']} | {r.get('label') or ''} | {r['verdict']} | {f2p} "
+            f"| {r['attempts']} | {calls} | {tokens} | {latency} "
             f"| {r['stopped'] or r.get('error') or ''} |"
         )
     return "\n".join(lines) + "\n"

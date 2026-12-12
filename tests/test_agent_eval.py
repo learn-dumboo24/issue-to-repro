@@ -81,11 +81,37 @@ def test_tools_are_logged_and_scoring_matches_a_backtest(prepared):
         "reviews": 1,
         "gave_up": False,
     }
+    report_task = agent_eval.report_prompt(case_dir)
+    assert agent_eval.agents.REPORTER_SYSTEM in report_task and '"verified": true' in report_task
+    (agent_eval.Path(case_dir) / "report.json").write_text(
+        json.dumps(
+            {
+                "outcome": "reproduced",
+                "headline": "x is 1, expected 2.",
+                "locations": ["pkg/core.py:1"],
+                "tried": "",
+                "missing": ["none"],
+                "questions": [],
+            }
+        )
+    )
     [result] = agent_eval.score([case], repo, eval_dir, out, Settings(), log=lambda m: None)
+    assert result.final_report.startswith("**REPRODUCED:** x is 1, expected 2.")
+    assert result.report is not None and result.report["locations"] == ["pkg/core.py:1"]
     assert result.verdict == "reproduced" and result.fail_to_pass is True
     assert result.accepted is True and result.label == "bug" and result.attempts == 2
     assert result.cost_usd is None  # no token counts from outside agents
     assert any(line.startswith("[tool] search_code") for line in result.trace)
+
+
+def test_report_prompt_for_a_give_up(prepared):
+    _, _, _, row, _ = prepared
+    case_dir = agent_eval.Path(row["case_dir"])
+    (case_dir / "triage.json").write_text(json.dumps(BUG))
+    (case_dir / "give_up.json").write_text(json.dumps({"reason": "Windows only", "missing": ""}))
+    facts = agent_eval.report_facts(case_dir)
+    assert facts["reproduction"]["gave_up"]["reason"] == "Windows only"
+    assert facts["result"] == {"verified": False, "verdict": "no_attempt"}
 
 
 def test_review_prompt_needs_a_verified_attempt(prepared):
@@ -141,6 +167,7 @@ def test_cli(prepared, monkeypatch, capsys, tmp_path):
     with pytest.raises(SystemExit):
         cli("tool", "find_code", "--case-dir", row["case_dir"], "--args", "[1]")
     assert "Candidate test" in cli("backtest", "review-prompt", "--case-dir", row["case_dir"])
+    assert "submit_report" in cli("backtest", "report-prompt", "--case-dir", row["case_dir"])
     assert '"attempts": 1' in cli("backtest", "status", "--eval-dir", str(eval_dir))
     dataset = tmp_path / "d.jsonl"
     write_jsonl([case], dataset)

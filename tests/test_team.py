@@ -56,6 +56,19 @@ def reply(*blocks: SimpleNamespace, stop: str | None = None, tokens: int = 100) 
     )
 
 
+def filed(headline: str, **fields: Any) -> Any:
+    """The reporter's submit_report call."""
+    report = {
+        "outcome": "not_reproduced",
+        "headline": headline,
+        "locations": ["demo/__init__.py:1-2"],
+        "tried": "",
+        "missing": ["none"],
+        "questions": [],
+    }
+    return reply(use("submit_report", **{**report, **fields}))
+
+
 AGENT_BY_SYSTEM = {
     agents.TRIAGER_SYSTEM: "triager",
     agents.REPRODUCER_SYSTEM: "reproducer",
@@ -108,13 +121,16 @@ def test_verified_reproduction_end_to_end(workspace, settings):
         ],
         reproducer=[reply(run_repro(workspace, GOOD_TEST)), reply(text("Reproduced."))],
         reviewer=[reply(use("submit_review", accept=True, reason="matches", fix=""))],
-        reporter=[reply(text("Verified reproduction: test_issue_repro_7.py"))],
+        reporter=[filed("Verified reproduction: test_issue_repro_7.py")],
     )
     run = run_team(prompt(workspace), settings, script)
     assert run.stopped is None
     assert run.triage == BUG
     assert run.accepted is True
-    assert run.final_text == "Verified reproduction: test_issue_repro_7.py"
+    # The heading and the test come from the pipeline, not from the reporter's words.
+    assert run.final_text.startswith("**REPRODUCED:** Verified reproduction")
+    assert "def test_add():" in run.final_text and "python -m pytest" in run.final_text
+    assert run.report is not None and run.report["headline"].startswith("Verified")
     [attempt] = run.repro_results
     assert attempt["result"]["verdict"] == "reproduced"
     assert run.llm_calls == 6 and run.prompt_tokens == 600 and run.output_tokens == 60
@@ -131,7 +147,7 @@ def test_verified_reproduction_end_to_end(workspace, settings):
 def test_requests_use_effort_caching_and_fallbacks_where_supported(workspace, settings):
     script = Script(
         triager=[reply(use("report_triage", **{**BUG, "label": "question"}))],
-        reporter=[reply(text("A question, not a bug."))],
+        reporter=[filed("A question, not a bug.")],
     )
     run_team(prompt(workspace), settings, script)
     triage = script.calls("triager")[0]
@@ -152,7 +168,7 @@ def test_requests_use_effort_caching_and_fallbacks_where_supported(workspace, se
 def test_non_bugs_get_no_reproduction(workspace, settings):
     script = Script(
         triager=[reply(use("report_triage", **{**BUG, "label": "feature_request"}))],
-        reporter=[reply(text("Feature request."))],
+        reporter=[filed("Feature request.")],
     )
     run = run_team(prompt(workspace), settings, script)
     assert run.repro_results == [] and run.accepted is None
@@ -162,7 +178,7 @@ def test_non_bugs_get_no_reproduction(workspace, settings):
 def test_triager_is_nudged_once_then_the_run_stops(workspace, settings):
     script = Script(
         triager=[reply(text("I think it is a bug.")), reply(text("Still thinking."))],
-        reporter=[reply(text("Could not triage."))],
+        reporter=[filed("Could not triage.")],
     )
     run = run_team(prompt(workspace), settings, script)
     assert run.stopped == "triage_missing"
@@ -181,7 +197,7 @@ def test_unverified_tests_never_reach_the_reviewer(workspace, settings):
             reply(text("Done now.")),
         ],
         reviewer=[reply(use("submit_review", accept=True, reason="ok", fix=""))],
-        reporter=[reply(text("report"))],
+        reporter=[filed("report")],
     )
     run = run_team(prompt(workspace), settings, script)
     verdicts = [r["result"]["verdict"] for r in run.repro_results]
@@ -204,7 +220,7 @@ def test_reviewer_rejection_sends_the_fix_back(workspace, settings):
             reply(use("submit_review", accept=False, reason="asserts a guess", fix="use 2 and 3")),
             reply(use("submit_review", accept=True, reason="ok", fix="")),
         ],
-        reporter=[reply(text("report"))],
+        reporter=[filed("report")],
     )
     run = run_team(prompt(workspace), settings, script)
     assert run.accepted is True
@@ -219,7 +235,7 @@ def test_reproducer_can_give_up(workspace, settings):
     script = Script(
         triager=[reply(use("report_triage", **BUG))],
         reproducer=[reply(use("give_up", reason="Windows only", missing="a Windows runner"))],
-        reporter=[reply(text("Not reproducible here."))],
+        reporter=[filed("Not reproducible here.")],
     )
     run = run_team(prompt(workspace), settings, script)
     assert run.repro_results == []
@@ -232,11 +248,12 @@ def test_rounds_are_capped(workspace, settings):
     script = Script(
         triager=[reply(use("report_triage", **BUG))],
         reproducer=[no_test, no_test, no_test],
-        reporter=[reply(text("report"))],
+        reporter=[filed("report", outcome="reproduced")],
     )
     run = run_team(prompt(workspace), settings, script)
     assert len(script.calls("reproducer")) == 3  # max_repro_attempts
-    assert run.final_text == "report"
+    # A model that calls an unverified test "reproduced" cannot change the heading.
+    assert run.final_text.startswith("**NOT REPRODUCED:** report")
     nudge = script.calls("reproducer")[1]["messages"][-1]["content"][-1]["text"]
     assert nudge.startswith("You did not run a test")
 
@@ -290,7 +307,7 @@ def test_unknown_models_leave_the_run_unpriced(workspace):
     settings = Settings(triager_model="claude-future-9")
     script = Script(
         triager=[reply(use("report_triage", **{**BUG, "label": "duplicate"}))],
-        reporter=[reply(text("dup"))],
+        reporter=[filed("dup")],
     )
     run = run_team(prompt(workspace), settings, script)
     assert run.cost_unpriced is True
@@ -301,7 +318,7 @@ def test_reviewer_that_never_submits_leaves_the_test_unaccepted(workspace, setti
         triager=[reply(use("report_triage", **BUG))],
         reproducer=[reply(run_repro(workspace, GOOD_TEST)), reply(text("Done."))],
         reviewer=[reply(text("Looks fine")), reply(text("Really fine"))],
-        reporter=[reply(text("report"))],
+        reporter=[filed("report")],
     )
     run = run_team(prompt(workspace), settings, script)
     assert run.accepted is None
@@ -320,3 +337,14 @@ def test_helpers():
         "verified": False,
         "verdict": "no_attempt",
     }
+
+
+def test_reporter_that_never_submits_leaves_no_report(workspace, settings):
+    script = Script(
+        triager=[reply(use("report_triage", **{**BUG, "label": "question"}))],
+        reporter=[reply(text("A question.")), reply(text("Still a question."))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    assert run.report is None and run.final_text == ""
+    nudge = script.calls("reporter")[1]
+    assert nudge["messages"][-1]["content"][-1]["text"] == "Call submit_report now."

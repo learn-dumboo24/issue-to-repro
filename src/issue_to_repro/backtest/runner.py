@@ -40,6 +40,7 @@ class AgentRun:
     triage: dict[str, Any] | None = None  # the triager's structured report
     cost_usd: float | None = None  # from each call's own model and token counts
     cost_unpriced: bool = False  # some call used a model with no known price
+    report: dict[str, Any] | None = None  # the reporter's structured report (agents.SUBMIT_REPORT)
 
 
 @dataclass
@@ -64,6 +65,7 @@ class CaseResult:
     cost_usd: float | None = None  # upper-bound estimate (backtest/pricing.py); None if unpriced
     accepted: bool | None = None  # reviewer's decision on the last sandbox-verified test
     label: str | None = None  # triage label: bug, question, feature_request, duplicate, needs_info
+    report: dict[str, Any] | None = None  # the reporter's structured report, if it gave one
 
 
 RunAgents = Callable[[Case, Path, Settings], AgentRun]
@@ -145,6 +147,7 @@ def _run_case(
         cost_usd=run_cost(run),
         accepted=run.accepted,
         label=(run.triage or {}).get("label"),
+        report=run.report,
     )
 
 

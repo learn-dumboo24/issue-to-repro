@@ -57,6 +57,8 @@ def build_parser() -> argparse.ArgumentParser:
             sub.add_argument("--out", required=True, help="Results .jsonl (appended)")
     review = backtest_commands.add_parser("review-prompt", help="Print a case's reviewer task")
     review.add_argument("--case-dir", required=True)
+    reporter = backtest_commands.add_parser("report-prompt", help="Print a case's reporter task")
+    reporter.add_argument("--case-dir", required=True)
     status = backtest_commands.add_parser("status", help="Progress of each case directory")
     status.add_argument("--eval-dir", required=True)
     report = backtest_commands.add_parser("report", help="Summarise a results file as Markdown")
@@ -186,6 +188,10 @@ def main(argv: list[str] | None = None) -> None:
         _tool(args.name, args.case_dir, args.args, args.test_file)
     elif args.backtest_command in ("prepare", "score"):
         _agent_eval(args)
+    elif args.backtest_command == "report-prompt":
+        from .backtest.agent_eval import report_prompt
+
+        print(report_prompt(args.case_dir))
     elif args.backtest_command == "review-prompt":
         from .backtest.agent_eval import review_prompt
 
