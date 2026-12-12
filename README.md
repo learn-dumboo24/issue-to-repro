@@ -151,8 +151,12 @@ limitations.
 ## Shadow mode and the GitHub App
 
 `shadow run` tries the agents on recent open bug reports of real projects and keeps the results
-for review; **nothing is posted**. A person checks each reproduction before it is offered to the
-maintainers ([`shadow/README.md`](shadow/README.md)). `serve` runs a webhook service for a
+for review; **nothing is posted**. Targets are Click, Jinja, Flask, attrs, Typer and
+more-itertools. A person checks each reproduction before it is offered to the maintainers
+([`shadow/README.md`](shadow/README.md)). Three shadow runs on the earlier pipeline gave 12 claimed
+reproductions, reviewed in [`results/shadow/`](results/shadow/); their lessons (no test for bugs the
+sandbox cannot reproduce, no tests of internals, keep the reporter's code layout) are rules in the
+current agents. The next shadow run is on the Claude team. `serve` runs a webhook service for a
 comment-only GitHub App: it drafts a comment and posts it only after a maintainer adds the
 approval label.
 
