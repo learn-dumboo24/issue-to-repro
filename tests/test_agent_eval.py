@@ -43,6 +43,12 @@ def test_prepare_hides_git_and_writes_the_task(prepared):
     assert "o/proj#12" in task and str(checkout) in task
 
 
+def test_prepare_leaves_prepared_cases_alone(prepared, monkeypatch, tmp_path):
+    case, repo, eval_dir, row, _ = prepared
+    monkeypatch.setattr(agent_eval, "prepare_checkout", lambda *a: pytest.fail("rebuilt"))
+    assert agent_eval.prepare([case], repo, eval_dir, tmp_path / "ws") == [row]
+
+
 def test_tools_are_logged_and_scoring_matches_a_backtest(prepared):
     case, repo, eval_dir, row, out = prepared
     case_dir = row["case_dir"]
@@ -144,4 +150,5 @@ def test_cli(prepared, monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(
         agent_eval, "prepare_checkout", lambda s, c, w: (_ for _ in ()).throw(OSError("boom"))
     )
-    assert "setup_error" in cli("backtest", "prepare", *common)
+    fresh = ["--dataset", str(dataset), "--source", str(repo), "--eval-dir", str(tmp_path / "e2")]
+    assert "setup_error" in cli("backtest", "prepare", *fresh)

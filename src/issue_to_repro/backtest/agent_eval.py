@@ -38,10 +38,18 @@ def case_slug(case: Case) -> str:
 def prepare(
     cases: list[Case], source: str | Path, eval_dir: str | Path, workspace_root: str | Path
 ) -> list[dict[str, Any]]:
-    """Create each case's checkout and directory. Returns one status row per case."""
+    """Create each case's checkout and directory. Returns one status row per case.
+
+    A case that is already prepared is left as it is, so agents' work in it is never lost."""
     rows = []
     for case in cases:
         case_dir = Path(eval_dir) / case_slug(case)
+        existing = case_dir / "case.json"
+        if existing.exists():
+            done = json.loads(existing.read_text(encoding="utf-8"))
+            if "checkout" in done:
+                rows.append(done)
+                continue
         case_dir.mkdir(parents=True, exist_ok=True)
         row: dict[str, Any] = {"case_id": case.case_id, "case_dir": str(case_dir.resolve())}
         try:
