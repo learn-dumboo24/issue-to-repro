@@ -115,6 +115,17 @@ def run_reproduction(repo_dir: str, test_relpath: str, test_code: str) -> dict[s
     return _run_repeatedly(root, target)
 
 
+# Node options from the host (a proxy CA flag, a memory cap) are not the project's, and some
+# are refused in worker threads, which old vitest uses for every test file.
+HOST_NODE_VARIABLES = ("NODE_OPTIONS",)
+
+
+def node_test_env() -> dict[str, str]:
+    """The environment for a JavaScript test run: the host's, minus its Node options."""
+    env = {k: v for k, v in os.environ.items() if k not in HOST_NODE_VARIABLES}
+    return {**env, "CI": "true", "FORCE_COLOR": "0", "NO_COLOR": "1"}
+
+
 def rerun_test(repo_dir: str, test_relpath: str) -> dict[str, Any]:
     """Run an existing reproduction test again (e.g. after applying the real fix)."""
     root = resolve_checkout(repo_dir)
@@ -193,19 +204,21 @@ def _run_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str
 
 def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str]:
     settings = get_settings()
-    fw = node.framework(root)
+    package = node.test_package(root, target)
+    fw = node.framework(package) or node.project_framework(root)
     if fw is None:
         return (
             RunOutcome.ERROR,
             "no vitest or jest in package.json: this project's tests are not supported",
         )
-    entry = str(node.framework_entry(root, fw).relative_to(root))
-    relpath = str(target.relative_to(root))
+    entry = os.path.relpath(node.framework_entry(package, fw, root), package)
+    relpath = str(target.relative_to(package))
+    subdir = str(package.relative_to(root)) if package != root else "."
     inner = [node_binary(root), entry, *node.test_arguments(fw, relpath)]
     name = None
     if settings.sandbox == "docker":
         name = container_name()
-        command = node_docker_command(root, inner, settings, name, timeout_s)
+        command = node_docker_command(root, inner, settings, name, timeout_s, subdir)
         host_timeout = timeout_s + HOST_TIMEOUT_GRACE_S
     else:
         command, host_timeout = inner, timeout_s
@@ -213,11 +226,11 @@ def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome
         done = subprocess.run(
             command,
             check=False,
-            cwd=root,
+            cwd=package,
             capture_output=True,
             text=True,
             timeout=host_timeout,
-            env={**os.environ, "CI": "true", "FORCE_COLOR": "0", "NO_COLOR": "1"},
+            env=node_test_env(),
         )
     except subprocess.TimeoutExpired as exc:
         partial = exc.stdout or ""

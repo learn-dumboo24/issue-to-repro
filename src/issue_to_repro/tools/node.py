@@ -55,6 +55,63 @@ def framework(root: Path) -> Framework | None:
     return None
 
 
+def workspace_packages(root: Path) -> list[Path]:
+    """The workspace packages of a monorepo (npm or yarn `workspaces`, pnpm-workspace.yaml)."""
+    patterns: list[str] = []
+    workspaces = package_json(root).get("workspaces")
+    if isinstance(workspaces, dict):
+        workspaces = workspaces.get("packages")
+    if isinstance(workspaces, list):
+        patterns += [str(p) for p in workspaces]
+    pnpm = root / "pnpm-workspace.yaml"
+    if pnpm.is_file():
+        in_packages = False
+        for line in pnpm.read_text(encoding="utf-8").splitlines():
+            if re.match(r"^packages\s*:", line):
+                in_packages = True
+                continue
+            if in_packages:
+                item = re.match(r"^\s+-\s*['\"]?([^'\"#]+?)['\"]?\s*(#.*)?$", line)
+                if item:
+                    patterns.append(item.group(1))
+                elif line.strip() and not line.startswith((" ", "\t")):
+                    in_packages = False
+    found: list[Path] = []
+    for pattern in patterns:
+        if pattern.startswith("!") or ".." in Path(pattern).parts:
+            continue
+        for path in sorted(root.glob(pattern.rstrip("/"))):
+            if (path / "package.json").is_file() and path not in found:
+                found.append(path)
+    return found
+
+
+def project_framework(root: Path) -> Framework | None:
+    """The checkout's test framework: the root package's, else the first workspace package's."""
+    fw = framework(root)
+    if fw:
+        return fw
+    for package in workspace_packages(root):
+        fw = framework(package)
+        if fw:
+            return fw
+    return None
+
+
+def test_package(root: Path, target: Path) -> Path:
+    """Where a test runs from: the checkout when its own package.json names a test framework
+    (that root config knows the workspace), otherwise the nearest package above the test whose
+    package.json does, as in a monorepo whose root only holds tooling."""
+    if framework(root):
+        return root
+    for directory in target.parents:
+        if directory == root or root not in directory.parents:
+            break
+        if (directory / "package.json").is_file() and framework(directory):
+            return directory
+    return root
+
+
 def test_extension(root: Path) -> str:
     """The extension the project's own tests use (.test.ts, .spec.js, ...), the most common one
     first; `.test.ts` for TypeScript projects without tests yet, `.test.js` otherwise."""
@@ -70,21 +127,28 @@ def test_extension(root: Path) -> str:
     return ".test.ts" if (root / "tsconfig.json").exists() else ".test.js"
 
 
-def framework_entry(root: Path, fw: Framework) -> Path:
-    """The framework's own CLI script inside node_modules (run with node, never a shell shim)."""
-    package = root / "node_modules" / fw.value
-    data = package_json(package)
-    bin_field = data.get("bin")
-    rel: str | None = None
-    if isinstance(bin_field, str):
-        rel = bin_field
-    elif isinstance(bin_field, dict):
-        rel = bin_field.get(fw.value) or next(iter(bin_field.values()), None)
-    if not rel or not (package / rel).is_file():
-        raise ValueError(
-            f"{fw.value} is not installed in {root}/node_modules; prepare the checkout"
-        )
-    return package / rel
+def framework_entry(package_dir: Path, fw: Framework, root: Path | None = None) -> Path:
+    """The framework's own CLI script inside node_modules (run with node, never a shell shim),
+    looked up like Node does: the package's node_modules, then each parent's up to `root`."""
+    root = root or package_dir
+    directory = package_dir
+    while True:
+        package = directory / "node_modules" / fw.value
+        data = package_json(package)
+        bin_field = data.get("bin")
+        rel: str | None = None
+        if isinstance(bin_field, str):
+            rel = bin_field
+        elif isinstance(bin_field, dict):
+            rel = bin_field.get(fw.value) or next(iter(bin_field.values()), None)
+        if rel and (package / rel).is_file():
+            return package / rel
+        if directory == root or root not in directory.parents:
+            break
+        directory = directory.parent
+    raise ValueError(
+        f"{fw.value} is not installed in {package_dir}/node_modules; prepare the checkout"
+    )
 
 
 def test_arguments(fw: Framework, relpath: str) -> list[str]:
@@ -159,7 +223,19 @@ def classify(returncode: int, output: str) -> str:
         return "partial"
     if failed:
         return "failed"
-    return "passed" if returncode == 0 else "error"
+    if returncode and not (report.get("success") is True and _typecheck_mode(report)):
+        return "error"
+    # In typecheck mode vitest exits 1 for a type checker error outside the test (a deprecated
+    # tsconfig option, say) while every test passed and the report says success.
+    return "passed"
+
+
+def _typecheck_mode(report: dict[str, Any]) -> bool:
+    return any(
+        (t.get("meta") or {}).get("typecheck")
+        for suite in report.get("testResults") or []
+        for t in suite.get("assertionResults") or []
+    )
 
 
 def failure_summary(output: str, limit: int = 4_000) -> str:
@@ -184,7 +260,7 @@ def failure_summary(output: str, limit: int = 4_000) -> str:
 
 def setup_note(root: Path) -> str:
     """One line for the agents: the project's test runner and how to name the test file."""
-    fw = framework(root)
+    fw = project_framework(root)
     runner = fw.value if fw else "an unknown test runner"
     return (
         f"This is a JavaScript/TypeScript project tested with {runner}. Name the test file "

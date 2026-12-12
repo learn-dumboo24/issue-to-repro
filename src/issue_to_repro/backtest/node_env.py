@@ -19,7 +19,13 @@ from pathlib import Path
 
 from ..config import get_settings
 from ..tools.isolation import NODE_MARKER
-from ..tools.node import framework, framework_entry, package_json
+from ..tools.node import (
+    framework,
+    framework_entry,
+    package_json,
+    project_framework,
+    workspace_packages,
+)
 
 # Node LTS lines and the day each became LTS. Code is run on the newest line that was LTS when it
 # was written: newer majors break old toolchains (OpenSSL 3 in 17, for instance).
@@ -201,8 +207,9 @@ def install_node_env(
     env = {**os.environ, **extra, "PATH": f"{node.parent}{os.pathsep}{os.environ.get('PATH', '')}"}
     run(command, env, root)
     (root / NODE_MARKER).write_text(str(node) + "\n", encoding="utf-8")
-    fw = framework(root)
+    fw = project_framework(root)
     if fw is None:
-        raise ValueError(f"{root}: package.json names neither vitest nor jest")
-    framework_entry(root, fw)  # raises if the framework did not install
+        raise ValueError(f"{root}: no package.json in the checkout names vitest or jest")
+    package = root if framework(root) else next(p for p in workspace_packages(root) if framework(p))
+    framework_entry(package, fw, root)  # raises if the framework did not install
     return node

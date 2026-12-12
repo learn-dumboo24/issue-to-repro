@@ -199,7 +199,7 @@ def test_install_node_env_writes_the_marker(tmp_path):
     assert calls == [(["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund"], root)]
     assert (root / NODE_MARKER).read_text().strip() == str(binary)
     bare = project(tmp_path / "q", deps={})
-    with pytest.raises(ValueError, match="neither vitest nor jest"):
+    with pytest.raises(ValueError, match="names vitest or jest"):
         node_env.install_node_env(bare, None, lambda c, e, d: None, node=binary)
 
 
@@ -250,3 +250,64 @@ def test_typecheck_twins_do_not_hide_a_failure():
     suites[0]["assertionResults"] = [dict(runtime, status="passed")]
     output = json.dumps({"numTotalTests": 2, "testResults": suites})
     assert node.classify(1, output) == "partial"
+
+
+def test_typecheck_mode_exit_code_after_a_clean_report_is_a_pass():
+    """Vitest exits 1 for a type checker error outside the test even when every test passed."""
+    suites = [
+        {"status": "passed", "assertionResults": [{"status": "passed", "fullName": "it works"}]},
+        {
+            "status": "passed",
+            "assertionResults": [
+                {"status": "passed", "fullName": "it works", "meta": {"typecheck": True}}
+            ],
+        },
+    ]
+    output = json.dumps({"numTotalTests": 2, "success": True, "testResults": suites})
+    assert node.classify(1, output) == "passed"
+    without_twins = json.dumps({"numTotalTests": 1, "success": True, "testResults": suites[:1]})
+    assert node.classify(1, without_twins) == "error"
+
+
+def test_host_node_options_stay_out_of_test_runs(monkeypatch):
+    """A host flag such as --use-openssl-ca is refused in worker threads and broke old vitest."""
+    from issue_to_repro.tools.sandbox import node_test_env
+
+    monkeypatch.setenv("NODE_OPTIONS", "--use-openssl-ca")
+    env = node_test_env()
+    assert "NODE_OPTIONS" not in env
+    assert env["CI"] == "true"
+
+
+def _write(path: Path, data: dict) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "package.json").write_text(json.dumps(data))
+
+
+def test_monorepo_whose_root_holds_only_tooling(tmp_path):
+    """remeda: the root lists workspaces and tooling; vitest is in packages/remeda."""
+    _write(tmp_path, {"workspaces": ["packages/*"], "devDependencies": {"prettier": "1"}})
+    _write(tmp_path / "packages" / "remeda", {"devDependencies": {"vitest": "4"}})
+    _write(tmp_path / "packages" / "docs", {"dependencies": {"react": "19"}})
+    bin_dir = tmp_path / "node_modules" / "vitest"  # hoisted to the root
+    _write(bin_dir, {"bin": {"vitest": "vitest.mjs"}})
+    (bin_dir / "vitest.mjs").write_text("")
+    test = tmp_path / "packages" / "remeda" / "src" / "issue-repro-1.test.ts"
+    test.parent.mkdir(parents=True)
+    test.write_text("")
+
+    assert node.framework(tmp_path) is None
+    assert node.project_framework(tmp_path) is node.Framework.VITEST
+    package = node.test_package(tmp_path, test)
+    assert package == tmp_path / "packages" / "remeda"
+    assert node.framework_entry(package, node.Framework.VITEST, tmp_path) == bin_dir / "vitest.mjs"
+    assert "vitest" in node.setup_note(tmp_path)
+
+
+def test_pnpm_workspace_file_and_a_root_that_runs_the_tests(tmp_path):
+    _write(tmp_path, {"devDependencies": {"vitest": "2"}})
+    (tmp_path / "pnpm-workspace.yaml").write_text("packages:\n  - 'packages/*'\n  - \"!x\"\n")
+    _write(tmp_path / "packages" / "zod", {"devDependencies": {"vitest": "2"}})
+    assert node.workspace_packages(tmp_path) == [tmp_path / "packages" / "zod"]
+    test = tmp_path / "packages" / "zod" / "issue-repro-1.test.ts"
+    assert node.test_package(tmp_path, test) == tmp_path  # the root config knows the workspace

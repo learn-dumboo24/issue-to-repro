@@ -96,7 +96,7 @@ NODE_RUN_SCRIPT = (
     'for e in "$CHECKOUT"/node_modules/* "$CHECKOUT"/node_modules/.[!.]*; do '
     'case "$e" in */.vite|*/.vite-temp|*/.cache) continue;; esac; '
     '[ -e "$e" ] && ln -s "$e" "$w/node_modules/"; done; '
-    'cd "$w" && exec "$@"'
+    'cd "$w/${SUBDIR:-.}" && exec "$@"'
 )
 
 
@@ -109,9 +109,15 @@ def node_binary(root: Path) -> str:
 
 
 def node_docker_command(
-    root: Path, inner: list[str], settings: Settings, name: str, timeout_s: int
+    root: Path,
+    inner: list[str],
+    settings: Settings,
+    name: str,
+    timeout_s: int,
+    subdir: str = ".",
 ) -> list[str]:
-    """`docker run` for a Node test: `inner` runs in a writable copy of the checkout in /tmp."""
+    """`docker run` for a Node test: `inner` runs in a writable copy of the checkout in /tmp,
+    from `subdir` (a workspace package of a monorepo, or the checkout itself)."""
     node_dir = str(Path(settings.node_install_dir).resolve())
     node = node_binary(root)
     if not (node == node_dir or node.startswith(node_dir + os.sep)):
@@ -148,6 +154,8 @@ def node_docker_command(
         "CI=true",
         "-e",
         f"CHECKOUT={root}",
+        "-e",
+        f"SUBDIR={subdir}",
         "-v",
         f"{node_dir}:{node_dir}:ro",
         "-v",
