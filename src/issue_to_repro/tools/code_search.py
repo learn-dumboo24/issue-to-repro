@@ -6,8 +6,12 @@ from typing import Any
 
 from .workspace import resolve_checkout
 
-SEARCHED_SUFFIXES = {".py", ".pyi", ".md", ".rst", ".txt", ".toml", ".cfg", ".ini"}
-SKIPPED_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".tox", "build", "dist"}
+SEARCHED_SUFFIXES = {".py", ".pyi", ".md", ".rst", ".txt", ".toml", ".cfg", ".ini"} | {
+    ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx", ".vue", ".svelte", ".json"
+}  # fmt: skip
+SKIPPED_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".tox", "build", "dist"} | {
+    "coverage", ".next", ".nuxt", ".output", ".turbo", ".git.eval-hidden"
+}  # fmt: skip
 
 
 def search_code(repo_dir: str, query: str, max_results: int = 20) -> list[dict[str, Any]]:
@@ -32,11 +36,15 @@ def search_code(repo_dir: str, query: str, max_results: int = 20) -> list[dict[s
     return hits
 
 
+SKIPPED_FILES = {"package-lock.json", "npm-shrinkwrap.json"}
+
+
 def _iter_files(root: Path) -> Iterator[Path]:
     for path in root.rglob("*"):
         if (
             path.is_file()
             and path.suffix in SEARCHED_SUFFIXES
+            and path.name not in SKIPPED_FILES
             and not SKIPPED_DIRS.intersection(path.relative_to(root).parts)
         ):
             yield path

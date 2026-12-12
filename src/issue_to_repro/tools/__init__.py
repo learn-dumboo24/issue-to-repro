@@ -46,8 +46,9 @@ def read_file_tool(
 
 
 def run_reproduction_tool(repo_dir: str, test_relpath: str, test_code: str) -> dict[str, Any]:
-    """Write a pytest file named test_issue_repro*.py into the checkout and run it several
-    times. The verdict is "reproduced" only if it fails, for a real reason, on every run."""
+    """Write a test file into the checkout (test_issue_repro*.py for pytest, issue-repro*.test.js
+    or .ts for vitest and jest) and run it several times. The verdict is "reproduced" only if it
+    fails, for a real reason, on every run."""
     return _guard(run_reproduction, repo_dir, test_relpath, test_code)
 
 
@@ -107,19 +108,24 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
     "run_reproduction": {
         "name": "run_reproduction",
         "description": (
-            "Write a pytest file into the checkout and run it several times in the sandbox. The "
-            "file name must match test_issue_repro*.py. Returns the verdict: reproduced (every "
-            "test fails on every run), not_reproduced, flaky, or invalid (import or collection "
-            "errors, or some tests pass), with the failure output."
+            "Write a test file into the checkout and run it several times in the sandbox with the "
+            "project's test runner. Python: pytest, file named test_issue_repro*.py. JavaScript "
+            "or TypeScript: the project's vitest or jest, file named issue-repro*.test.js or "
+            ".test.ts. Returns the verdict: reproduced (every test fails on every run), "
+            "not_reproduced, flaky, or invalid (import, syntax or collection errors, or some "
+            "tests pass), with the failure output."
         ),
         "input_schema": _schema(
             {
                 "repo_dir": _REPO_DIR,
                 "test_relpath": {
                     "type": "string",
-                    "description": "Path relative to the checkout, e.g. test_issue_repro_123.py",
+                    "description": (
+                        "Path relative to the checkout, e.g. test_issue_repro_123.py or "
+                        "test/issue-repro-123.test.ts"
+                    ),
                 },
-                "test_code": {"type": "string", "description": "The whole pytest file"},
+                "test_code": {"type": "string", "description": "The whole test file"},
             },
             ["repo_dir", "test_relpath", "test_code"],
         ),

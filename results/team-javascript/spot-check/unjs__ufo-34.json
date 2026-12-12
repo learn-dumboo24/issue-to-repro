@@ -1,0 +1,1 @@
+{"case": "unjs/ufo#34", "verdict": "correct", "reason": "The test calls the public normalizeURL with the exact input from the issue and checks the exact expected output, which is the same case the maintainers added to their normalize test table. It asserts nothing beyond what the issue asks for.", "edit": ""}

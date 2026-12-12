@@ -115,6 +115,7 @@ jobs:
           SANDBOX: docker
           WORKSPACE_ROOT: workspace
           PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
+          NODE_INSTALL_DIR: ${{ runner.temp }}/node
           PYTHONDONTWRITEBYTECODE: "1"
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TRIAGER_MODEL: ${{ inputs.triager_model }}

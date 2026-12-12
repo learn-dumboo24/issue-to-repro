@@ -539,7 +539,7 @@ def _action(args: argparse.Namespace) -> None:
         print(action.comment_body(stored, request.actor))
         return
 
-    from .backtest.checkout import install_env, standalone_python
+    from .backtest.checkout import install_checkout
     from .backtest.runner import run_prompt_team
     from .config import get_settings
 
@@ -549,7 +549,7 @@ def _action(args: argparse.Namespace) -> None:
         request,
         checkout,
         settings,
-        install=lambda target: install_env(target, standalone_python()),
+        install=install_checkout,
         run_prompt=run_prompt_team,
     )
     out = Path(args.out)

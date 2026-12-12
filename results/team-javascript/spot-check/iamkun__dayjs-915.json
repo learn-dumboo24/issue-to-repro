@@ -1,0 +1,1 @@
+{"case": "iamkun/dayjs#915", "verdict": "correct", "reason": "It parses the exact input and format from the issue through the public API and asserts the month is December (11), which is the reported wrong value; it fails before the fix (month comes out as January) and passes after, with no assertions beyond what the issue asks.", "edit": ""}

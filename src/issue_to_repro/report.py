@@ -26,6 +26,24 @@ MISSING_TEXT = {
 CODE_LOCATION = re.compile(r"[\w./-]+\.\w+(?::\d+(?:-\d+)?)?")
 
 
+def code_language(path: str | None) -> str:
+    """The Markdown fence language for a test file."""
+    suffix = (path or "").rsplit(".", 1)[-1]
+    return {"py": "python", "ts": "ts", "tsx": "tsx", "mts": "ts", "cts": "ts"}.get(suffix, "js")
+
+
+def comment_line(path: str) -> str:
+    return f"# {path}" if path.endswith(".py") else f"// {path}"
+
+
+def run_command(path: str) -> str:
+    return (
+        f"python -m pytest {path}"
+        if path.endswith(".py")
+        else f"npx vitest run {path}` or `npx jest {path}"
+    )
+
+
 def outcome_for(verified: bool, label: str | None) -> str:
     """The outcome the facts allow. The reporter cannot upgrade it."""
     if verified:
@@ -51,9 +69,9 @@ def render(
         name = test_path or "test_issue_repro.py"
         lines += [
             "",
-            f"```python\n# {name}\n{test_code.rstrip()}\n```",
+            f"```{code_language(name)}\n{comment_line(name)}\n{test_code.rstrip()}\n```",
             "",
-            f"Run it with `python -m pytest {name}`.",
+            f"Run it with `{run_command(name)}`.",
         ]
     locations = [loc for loc in report.get("locations", []) if loc.strip()]
     if locations:

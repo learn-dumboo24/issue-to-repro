@@ -1,0 +1,1 @@
+{"case": "jquense/yup#1423", "verdict": "correct", "reason": "It reproduces the issue's exact cab schema through the public API, and asserts only that building it does not throw. Before the fix, the second concat drops a's excluded edges and shape() raises the cyclic dependency error that the issue reports.", "edit": ""}

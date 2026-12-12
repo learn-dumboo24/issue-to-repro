@@ -1,0 +1,313 @@
+import json
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from issue_to_repro.backtest import node_env
+from issue_to_repro.backtest.mining import is_test_path, split_changed_files
+from issue_to_repro.backtest.runner import issue_prompt
+from issue_to_repro.config import Settings
+from issue_to_repro.retrieval.chunking import chunk_checkout
+from issue_to_repro.tools import node
+from issue_to_repro.tools.code_search import search_code
+from issue_to_repro.tools.isolation import NODE_MARKER, node_binary, node_docker_command
+from issue_to_repro.tools.sandbox import run_reproduction
+
+
+def report(failed=0, passed=0, suites=None):
+    return json.dumps(
+        {
+            "numFailedTests": failed,
+            "numPassedTests": passed,
+            "numTotalTests": failed + passed,
+            "testResults": suites
+            if suites is not None
+            else [
+                {
+                    "status": "failed" if failed else "passed",
+                    "message": "",
+                    "assertionResults": [
+                        {"status": "failed", "fullName": "it breaks", "failureMessages": ["boom"]}
+                    ]
+                    * failed
+                    + [{"status": "passed", "fullName": "it works"}] * passed,
+                }
+            ],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("code", "output", "outcome"),
+    [
+        (1, "log line\n" + report(failed=1), "failed"),
+        (0, report(passed=2), "passed"),
+        (1, report(failed=1, passed=1), "partial"),
+        (1, report(suites=[{"status": "failed", "message": "Cannot find module"}]), "invalid"),
+        (0, report(), "invalid"),
+        (1, "Error: config could not load", "error"),
+        (0, "no report at all", "invalid"),
+        (1, report(passed=1), "error"),
+    ],
+)
+def test_classify(code, output, outcome):
+    assert node.classify(code, output) == outcome
+
+
+def test_failure_summary_reads_the_report():
+    text = node.failure_summary("noise " + report(failed=1))
+    assert "failed: it breaks" in text and "boom" in text and "1 failed, 0 passed" in text
+    assert node.failure_summary("plain output") == "plain output"
+    assert node.find_report('{"numFailedTests": oops') is None
+    pretty = json.dumps(json.loads(report(failed=1)), indent=2)  # older vitest indents it
+    assert node.classify(1, "log\n" + pretty) == "failed"
+
+
+def project(root: Path, deps=None, files=None, extra=None) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    data = {"name": "demo", "devDependencies": deps if deps is not None else {"vitest": "^1"}}
+    data.update(extra or {})
+    (root / "package.json").write_text(json.dumps(data))
+    for name, text in (files or {}).items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    return root
+
+
+def test_detection_and_naming(tmp_path):
+    vitest = project(
+        tmp_path / "a", files={"test/x.test.ts": "", "test/y.test.ts": "", "z.spec.js": ""}
+    )
+    assert node.is_node_checkout(vitest) and node.framework(vitest) is node.Framework.VITEST
+    assert node.test_extension(vitest) == ".test.ts"
+    jest = project(tmp_path / "b", deps={}, extra={"scripts": {"test": "jest --ci"}})
+    assert node.framework(jest) is node.Framework.JEST and node.test_extension(jest) == ".test.js"
+    assert node.framework(project(tmp_path / "c", deps={})) is None
+    (tmp_path / "c" / "tsconfig.json").write_text("{}")
+    assert node.test_extension(tmp_path / "c") == ".test.ts"
+    python = project(tmp_path / "d", files={"pyproject.toml": ""})
+    assert not node.is_node_checkout(python)
+    assert node.package_json(tmp_path / "missing") == {}
+    assert "issue-repro-<issue number>.test.ts" in node.setup_note(vitest)
+    assert node.TEST_NAME.match("issue-repro-12.test.tsx") and not node.TEST_NAME.match("x.test.js")
+
+
+def test_framework_entry_and_arguments(tmp_path):
+    root = project(tmp_path / "p")
+    with pytest.raises(ValueError, match="not installed"):
+        node.framework_entry(root, node.Framework.VITEST)
+    pkg = root / "node_modules" / "vitest"
+    pkg.mkdir(parents=True)
+    (pkg / "package.json").write_text(json.dumps({"bin": {"vitest": "vitest.mjs"}}))
+    (pkg / "vitest.mjs").write_text("")
+    assert node.framework_entry(root, node.Framework.VITEST) == pkg / "vitest.mjs"
+    assert "--reporter=json" in node.test_arguments(node.Framework.VITEST, "t.test.ts")
+    assert "--json" in node.test_arguments(node.Framework.JEST, "t.test.js")
+
+
+FAKE_RUNNER = """
+const fs = require("fs");
+const file = process.argv[3];
+const code = fs.readFileSync(file, "utf8");
+const failed = code.includes("FAIL") ? 1 : 0;
+const report = {numFailedTests: failed, numPassedTests: 1 - failed, numTotalTests: 1,
+  testResults: [{status: failed ? "failed" : "passed", message: "",
+    assertionResults: [{status: failed ? "failed" : "passed", fullName: "t", failureMessages: failed ? ["expected 4"] : []}]}]};
+console.log(JSON.stringify(report));
+process.exit(failed);
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_run_reproduction_in_a_node_checkout(workspace):
+    root = project(workspace / "js")
+    pkg = root / "node_modules" / "vitest"
+    pkg.mkdir(parents=True)
+    (pkg / "package.json").write_text(json.dumps({"bin": "runner.cjs"}))
+    (pkg / "runner.cjs").write_text(FAKE_RUNNER)
+    failing = run_reproduction(str(root), "test/issue-repro-1.test.ts", "// FAIL\n")
+    assert failing["verdict"] == "reproduced" and "expected 4" in failing["last_output_tail"]
+    assert run_reproduction(str(root), "test/issue-repro-1.test.ts", "// ok\n")["verdict"] == (
+        "not_reproduced"
+    )
+    with pytest.raises(ValueError, match=r"issue-repro\*\.test\.js"):
+        run_reproduction(str(root), "test_issue_repro_1.py", "")
+
+
+def test_node_docker_command_keeps_the_checkout_read_only(tmp_path):
+    root = project(tmp_path / "p")
+    settings = Settings(node_install_dir=str(tmp_path / "node"))
+    with pytest.raises(ValueError, match="standalone node"):
+        node_docker_command(root, ["node", "x"], settings, "n", 30)
+    binary = tmp_path / "node" / "node-v22-linux-x64" / "bin" / "node"
+    (root / NODE_MARKER).write_text(str(binary) + "\n")
+    assert node_binary(root) == str(binary)
+    command = node_docker_command(root, [str(binary), "x"], settings, "n", 30)
+    assert f"{root}:{root}:ro" in command and "--network" in command and "none" in command
+    assert command[-2:] == [str(binary), "x"]
+
+
+def test_era_and_install_commands(tmp_path):
+    assert node_env.era_node(datetime(2021, 6, 1, tzinfo=UTC)) == "14.21.3"
+    assert node_env.era_node(datetime(2019, 1, 1, tzinfo=UTC)) == "14.21.3"
+    assert node_env.era_node(None) == node_env.NODE_LTS[-1][0]
+    pinned = project(tmp_path / "n", files={".nvmrc": "v18.2\n"})
+    assert node_env.pinned_major(pinned) == 18 and node_env.node_version(pinned, None) == "18.20.8"
+    assert node_env.node_version(project(tmp_path / "o", files={".nvmrc": "lts/*"}), None)
+    old = datetime(2021, 6, 1, tzinfo=UTC)
+    needs_24 = project(tmp_path / "e", extra={"devEngines": {"runtime": {"version": "^24"}}})
+    assert node_env.node_version(needs_24, old) == "24.24.0"
+    needs_20 = project(tmp_path / "f", extra={"engines": {"node": ">=20.11"}})
+    assert node_env.node_version(needs_20, old).startswith("20.")
+    assert node_env.required_major(project(tmp_path / "g")) is None
+
+    def command(files=None, extra=None):
+        root = project(tmp_path / f"c{len(list(tmp_path.iterdir()))}", files=files, extra=extra)
+        return node_env.install_command(root, "2023-01-01")
+
+    assert command(files={"package-lock.json": "{}"})[0][:2] == ["npm", "ci"]
+    assert "--before=2023-01-01" in command()[0]
+    assert command(files={"pnpm-lock.yaml": "lockfileVersion: '6.0'\n"})[0][3] == "pnpm@8"
+    assert command(extra={"packageManager": "pnpm@9.1.0+sha"})[0][3] == "pnpm@9.1.0"
+    dev = {"devEngines": {"packageManager": {"name": "pnpm", "version": "^10.2"}}}
+    assert command(extra=dev)[0][3] == "pnpm@10.2"
+    yarn1 = command(files={"yarn.lock": "# yarn lockfile v1\n"})
+    assert yarn1[0][:5] == ["npx", "--yes", "-p", "yarn@1", "yarn"]
+    assert yarn1[1]["YARN_NODE_LINKER"] == "node-modules"
+    old = node_env.install_command(tmp_path / f"c{len(list(tmp_path.iterdir())) - 1}", None, True)
+    assert old[0][:4] == ["npx", "-p", "yarn@1", "yarn"]
+    berry = command(files={"yarn.lock": "", ".yarnrc.yml": "yarnPath: .yarn/releases/yarn-4.cjs\n"})
+    assert berry[0] == ["node", ".yarn/releases/yarn-4.cjs", "install"]
+    assert "@yarnpkg/cli-dist@4.1.0" in command(extra={"packageManager": "yarn@4.1.0"})[0]
+
+
+def test_install_node_env_writes_the_marker(tmp_path):
+    root = project(tmp_path / "p")
+    calls = []
+
+    def run(command, env, cwd):
+        calls.append((command, cwd))
+        pkg = root / "node_modules" / "vitest"
+        pkg.mkdir(parents=True)
+        (pkg / "package.json").write_text(json.dumps({"bin": "v.mjs"}))
+        (pkg / "v.mjs").write_text("")
+
+    binary = tmp_path / "node" / "bin" / "node"
+    assert node_env.install_node_env(root, None, run, node=binary) == binary
+    assert calls == [(["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund"], root)]
+    assert (root / NODE_MARKER).read_text().strip() == str(binary)
+    bare = project(tmp_path / "q", deps={})
+    with pytest.raises(ValueError, match="names vitest or jest"):
+        node_env.install_node_env(bare, None, lambda c, e, d: None, node=binary)
+
+
+def test_standalone_node_is_reused_when_present(tmp_path):
+    binary = tmp_path / "node-v1.2.3-linux-x64" / "bin" / "node"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("")
+    assert node_env.standalone_node("1.2.3", str(tmp_path)) == binary.resolve()
+
+
+def test_mining_search_chunking_and_prompt_know_javascript(workspace):
+    source, tests = split_changed_files(
+        [
+            "src/a.ts",
+            "src/b.test.ts",
+            "packages/x/test/c.js",
+            "types.d.ts",
+            "docs/x.md",
+            "lib/__tests__/d.js",
+        ]
+    )
+    assert source == ("src/a.ts",) and len(tests) == 3 and is_test_path("tests/x.py")
+    root = project(
+        workspace / "js",
+        files={"src/a.ts": "export const answer = 42\n", "package-lock.json": "{}"},
+    )
+    assert search_code(str(root), "answer")[0]["path"] == "src/a.ts"
+    assert [c.path for c in chunk_checkout(root)] == ["src/a.ts"]
+    assert "tested with vitest" in issue_prompt("o/r#1", "t", "b", root)
+
+
+def test_typecheck_twins_do_not_hide_a_failure():
+    """Vitest's typecheck mode reports a passing type-only twin of each test; it must not turn a
+    real failure into a partial run, and a failing twin is a real type error."""
+    twin = {"status": "passed", "fullName": "it breaks", "meta": {"typecheck": True}}
+    runtime = {"status": "failed", "fullName": "it breaks", "failureMessages": ["boom"]}
+    suites = [
+        {"status": "failed", "message": "", "assertionResults": [runtime]},
+        {"status": "passed", "message": "", "assertionResults": [twin]},
+    ]
+    output = json.dumps(
+        {"numFailedTests": 1, "numPassedTests": 1, "numTotalTests": 2, "testResults": suites}
+    )
+    assert node.classify(1, output) == "failed"
+    assert node.failure_summary(output).endswith("1 failed, 0 passed, 1 total")
+    broken_types = dict(twin, status="failed", failureMessages=["TS2322"])
+    suites[1]["assertionResults"] = [broken_types]
+    suites[0]["assertionResults"] = [dict(runtime, status="passed")]
+    output = json.dumps({"numTotalTests": 2, "testResults": suites})
+    assert node.classify(1, output) == "partial"
+
+
+def test_typecheck_mode_exit_code_after_a_clean_report_is_a_pass():
+    """Vitest exits 1 for a type checker error outside the test even when every test passed."""
+    suites = [
+        {"status": "passed", "assertionResults": [{"status": "passed", "fullName": "it works"}]},
+        {
+            "status": "passed",
+            "assertionResults": [
+                {"status": "passed", "fullName": "it works", "meta": {"typecheck": True}}
+            ],
+        },
+    ]
+    output = json.dumps({"numTotalTests": 2, "success": True, "testResults": suites})
+    assert node.classify(1, output) == "passed"
+    without_twins = json.dumps({"numTotalTests": 1, "success": True, "testResults": suites[:1]})
+    assert node.classify(1, without_twins) == "error"
+
+
+def test_host_node_options_stay_out_of_test_runs(monkeypatch):
+    """A host flag such as --use-openssl-ca is refused in worker threads and broke old vitest."""
+    from issue_to_repro.tools.sandbox import node_test_env
+
+    monkeypatch.setenv("NODE_OPTIONS", "--use-openssl-ca")
+    env = node_test_env()
+    assert "NODE_OPTIONS" not in env
+    assert env["CI"] == "true"
+
+
+def _write(path: Path, data: dict) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    (path / "package.json").write_text(json.dumps(data))
+
+
+def test_monorepo_whose_root_holds_only_tooling(tmp_path):
+    """remeda: the root lists workspaces and tooling; vitest is in packages/remeda."""
+    _write(tmp_path, {"workspaces": ["packages/*"], "devDependencies": {"prettier": "1"}})
+    _write(tmp_path / "packages" / "remeda", {"devDependencies": {"vitest": "4"}})
+    _write(tmp_path / "packages" / "docs", {"dependencies": {"react": "19"}})
+    bin_dir = tmp_path / "node_modules" / "vitest"  # hoisted to the root
+    _write(bin_dir, {"bin": {"vitest": "vitest.mjs"}})
+    (bin_dir / "vitest.mjs").write_text("")
+    test = tmp_path / "packages" / "remeda" / "src" / "issue-repro-1.test.ts"
+    test.parent.mkdir(parents=True)
+    test.write_text("")
+
+    assert node.framework(tmp_path) is None
+    assert node.project_framework(tmp_path) is node.Framework.VITEST
+    package = node.test_package(tmp_path, test)
+    assert package == tmp_path / "packages" / "remeda"
+    assert node.framework_entry(package, node.Framework.VITEST, tmp_path) == bin_dir / "vitest.mjs"
+    assert "vitest" in node.setup_note(tmp_path)
+
+
+def test_pnpm_workspace_file_and_a_root_that_runs_the_tests(tmp_path):
+    _write(tmp_path, {"devDependencies": {"vitest": "2"}})
+    (tmp_path / "pnpm-workspace.yaml").write_text("packages:\n  - 'packages/*'\n  - \"!x\"\n")
+    _write(tmp_path / "packages" / "zod", {"devDependencies": {"vitest": "2"}})
+    assert node.workspace_packages(tmp_path) == [tmp_path / "packages" / "zod"]
+    test = tmp_path / "packages" / "zod" / "issue-repro-1.test.ts"
+    assert node.test_package(tmp_path, test) == tmp_path  # the root config knows the workspace

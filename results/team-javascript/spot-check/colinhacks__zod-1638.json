@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#1638", "verdict": "correct", "reason": "The issue reports that z.string().email() accepts an address ending in a dash; the old domain regex lets 'com-' match the final {2,} segment, and the fix's (?<!-) lookbehind rejects it. The test asserts exactly that through the public API and mirrors the maintainers' own added 'asdf@asdf.com-' case.", "edit": ""}

@@ -14,7 +14,9 @@ from pathlib import Path
 from typing import Any
 
 from ..config import get_settings
+from ..tools.node import is_node_checkout
 from .dataset import Case
+from .node_env import install_node_env
 
 PYTHON_VERSION = "3.12"
 REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
@@ -103,15 +105,18 @@ def prepare_worktree(
     dependency often break years-old code that was fine at the time.
     """
     when = commit_date(source, commit)
-    if python is None:
-        version = era_python(when)
-        docker = get_settings().sandbox == "docker"
-        python = standalone_python(version) if docker else version
     target = Path(target).resolve()
     git = ["git", "-C", str(source)]
     if target.exists():
         run([*git, "worktree", "remove", "--force", str(target)])
     run([*git, "worktree", "add", "--detach", "--force", str(target), commit])
+    if is_node_checkout(target):
+        install_node_env(target, when)
+        return target
+    if python is None:
+        version = era_python(when)
+        docker = get_settings().sandbox == "docker"
+        python = standalone_python(version) if docker else version
     install_env(target, python, run, exclude_newer=(when + timedelta(days=1)).date().isoformat())
     return target
 
@@ -156,16 +161,27 @@ def prepare_live_checkout(
     """Shallow-clone `repo`'s default branch for one live issue and install its environment."""
     if not REPO_NAME.match(repo):
         raise ValueError(f"not a repository name: {repo!r}")
-    if python is None:
-        docker = get_settings().sandbox == "docker"
-        python = standalone_python() if docker else PYTHON_VERSION
     target = (Path(workspace_root) / "live" / f"{repo.replace('/', '__')}-{issue_number}").resolve()
     if target.exists():
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     run(["git", "clone", "--quiet", "--depth", "1", f"https://github.com/{repo}.git", str(target)])
+    if is_node_checkout(target):
+        install_node_env(target, None)
+        return target
+    if python is None:
+        docker = get_settings().sandbox == "docker"
+        python = standalone_python() if docker else PYTHON_VERSION
     install_env(target, python, run)
     return target
+
+
+def install_checkout(target: Path) -> None:
+    """Set up an existing checkout for the sandbox: Node or a standalone-Python virtualenv."""
+    if is_node_checkout(target):
+        install_node_env(target, None)
+    else:
+        install_env(target, standalone_python())
 
 
 def install_env(

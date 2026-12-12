@@ -85,6 +85,95 @@ def docker_command(
     ]
 
 
+NODE_MARKER = ".issue-repro-node"  # written by the checkout's setup: the node binary it used
+NODE_TMPFS = "/tmp:size=512m"
+# Node tools write caches next to the project (node_modules/.vite, a bundled config beside
+# vitest.config.ts), so the test runs in a writable copy in /tmp. The checkout stays a read-only
+# mount; node_modules entries are linked to it, not copied.
+NODE_RUN_SCRIPT = (
+    'set -u; w=/tmp/w; mkdir -p "$w/node_modules"; '
+    '(cd "$CHECKOUT" && tar --exclude=./node_modules --exclude=./.git -cf - .) | tar -C "$w" -xf -; '
+    'for e in "$CHECKOUT"/node_modules/* "$CHECKOUT"/node_modules/.[!.]*; do '
+    'case "$e" in */.vite|*/.vite-temp|*/.cache) continue;; esac; '
+    '[ -e "$e" ] && ln -s "$e" "$w/node_modules/"; done; '
+    'cd "$w/${SUBDIR:-.}" && exec "$@"'
+)
+
+
+def node_binary(root: Path) -> str:
+    """The node the checkout was set up with, or `node` from PATH."""
+    marker = root / NODE_MARKER
+    if marker.is_file():
+        return marker.read_text(encoding="utf-8").strip()
+    return "node"
+
+
+def node_docker_command(
+    root: Path,
+    inner: list[str],
+    settings: Settings,
+    name: str,
+    timeout_s: int,
+    subdir: str = ".",
+) -> list[str]:
+    """`docker run` for a Node test: `inner` runs in a writable copy of the checkout in /tmp,
+    from `subdir` (a workspace package of a monorepo, or the checkout itself)."""
+    node_dir = str(Path(settings.node_install_dir).resolve())
+    node = node_binary(root)
+    if not (node == node_dir or node.startswith(node_dir + os.sep)):
+        raise ValueError(
+            f"{root} was not set up with a standalone node in {node_dir}; "
+            "prepare the checkout with SANDBOX=docker"
+        )
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--name",
+        name,
+        "--network",
+        "none",
+        "--user",
+        NOBODY,
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--read-only",
+        "--tmpfs",
+        NODE_TMPFS,
+        "--memory",
+        settings.sandbox_memory,
+        "--cpus",
+        settings.sandbox_cpus,
+        "--pids-limit",
+        str(settings.sandbox_pids),
+        "-e",
+        "HOME=/tmp",
+        "-e",
+        "CI=true",
+        "-e",
+        f"CHECKOUT={root}",
+        "-e",
+        f"SUBDIR={subdir}",
+        "-v",
+        f"{node_dir}:{node_dir}:ro",
+        "-v",
+        f"{root}:{root}:ro",
+        "-w",
+        "/tmp",
+        settings.sandbox_image,
+        "timeout",
+        "--kill-after=5",
+        str(timeout_s),
+        "sh",
+        "-c",
+        NODE_RUN_SCRIPT,
+        "sh",
+        *inner,
+    ]
+
+
 def venv_home(root: Path) -> str | None:
     """The `home` directory recorded in the checkout's pyvenv.cfg, resolved."""
     cfg = root / ".venv" / "pyvenv.cfg"

@@ -1,0 +1,1 @@
+{"case": "jquense/yup#2276", "verdict": "correct", "reason": "It reproduces the issue's exact schema and describe({ value }) call through the public API and asserts only that the ref-based min param on y resolves to the sibling value (23). The Reference fails this before the fix, and the fix makes it pass the same way the maintainers' own test does.", "edit": ""}

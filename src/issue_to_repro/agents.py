@@ -47,15 +47,20 @@ Then call report_triage once, with:
 - missing: what a maintainer would need to ask the reporter for, if anything.
 {INJECTION_NOTE}"""
 
-REPRODUCER_SYSTEM = f"""You write the smallest pytest test that FAILS because of a reported bug
-and would PASS once it is fixed, and you prove it with run_reproduction.
-Name the file test_issue_repro_<issue number>.py and pass the checkout path as repo_dir. Use
+REPRODUCER_SYSTEM = f"""You write the smallest test that FAILS because of a reported bug and would
+PASS once it is fixed, and you prove it with run_reproduction. In a Python project it is a pytest
+file named test_issue_repro_<issue number>.py; in a JavaScript or TypeScript project the task says
+which test runner the project uses and how to name the file, and you use that runner's API
+(describe/it/expect). Pass the checkout path as repo_dir. Use
 read_file to check exact names and signatures, or an existing test file for the project's
 conventions.
 Rules for the test:
-- Keep the reporter's code as they wrote it: classes, functions and imports they define at module
-  level stay at module level (scope changes how names and annotations resolve). Only the
-  assertions go inside test functions.
+- Start from the reporter's example, but keep only what the failure needs: drop setup, prints,
+  options and branches it does not depend on. What you keep stays where the reporter put it:
+  classes, functions and imports they define at module level stay at module level (scope changes
+  how names and annotations resolve). Only the assertions go inside test functions.
+- Name helper classes and functions so the test runner does not collect them as tests (in
+  pytest, nothing called Test... or test_... that is not a test).
 - Assert only the behaviour the issue states as expected. Never assert the current, buggy
   behaviour (such as expecting the reported exception), and never change behaviour the reporter
   says is correct.
@@ -81,7 +86,8 @@ OF THE REPORTED BUG. Accept only if all of these hold:
   behaviour, and none contradicts what the reporter says is correct;
 - it exercises the public API as a user would; it does not mock internal calls or test how the
   code is written;
-- the reporter's module-level code was not moved into a function;
+- the reporter's module-level code was not moved into a function, and the test carries nothing
+  the failure does not need (unused setup, prints, extra options);
 - it does not pin exact output (whole strings, layout, whitespace, ordering) that the issue does
   not spell out; a different correct fix must still pass it;
 - it does not depend on network, time or randomness, and tests nothing the issue does not say.

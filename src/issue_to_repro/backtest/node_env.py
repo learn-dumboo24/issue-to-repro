@@ -1,0 +1,215 @@
+"""Set up a JavaScript or TypeScript checkout: a Node.js of its era and its locked dependencies.
+
+Node comes from the official release tarballs, unpacked into `node_install_dir`, which the docker
+sandbox mounts read-only. Dependencies install with the project's own package manager from its
+lockfile, so they are the versions the code was written against; without a lockfile, npm installs
+what was published before the commit. Install scripts are not run: the code under test runs only
+in the sandbox.
+"""
+
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ..config import get_settings
+from ..tools.isolation import NODE_MARKER
+from ..tools.node import (
+    framework,
+    framework_entry,
+    package_json,
+    project_framework,
+    workspace_packages,
+)
+
+# Node LTS lines and the day each became LTS. Code is run on the newest line that was LTS when it
+# was written: newer majors break old toolchains (OpenSSL 3 in 17, for instance).
+NODE_LTS = [
+    ("14.21.3", "2020-10-27"),
+    ("16.20.2", "2021-10-26"),
+    ("18.20.8", "2022-10-25"),
+    ("20.20.2", "2023-10-24"),
+    ("22.24.0", "2024-10-29"),
+    ("24.24.0", "2025-10-28"),
+]
+DIST = "https://nodejs.org/dist"
+Runner = Callable[[list[str], dict[str, str], Path], None]
+
+
+def run_with_env(command: list[str], env: dict[str, str], cwd: Path | None = None) -> None:
+    subprocess.run(command, check=True, capture_output=True, text=True, env=env, cwd=cwd)
+
+
+def era_node(when: datetime | None) -> str:
+    """The newest LTS release that was LTS at `when` (the oldest listed before that)."""
+    if when is None:
+        return NODE_LTS[-1][0]
+    chosen = NODE_LTS[0][0]
+    for version, lts_from in NODE_LTS:
+        if when >= datetime.fromisoformat(lts_from).replace(tzinfo=UTC):
+            chosen = version
+    return chosen
+
+
+def pinned_major(root: Path) -> int | None:
+    """A major version the project pins in .nvmrc or .node-version, if it is a plain number."""
+    for name in (".nvmrc", ".node-version"):
+        path = root / name
+        if path.is_file():
+            match = re.match(r"\s*v?(\d+)", path.read_text(encoding="utf-8"))
+            if match:
+                return int(match.group(1))
+    return None
+
+
+def required_major(root: Path) -> int | None:
+    """The lowest major the project accepts, from devEngines.runtime or engines.node ("^24",
+    ">=20.11", "24.x"); None when it sets no lower bound."""
+    data = package_json(root)
+    runtime = (data.get("devEngines") or {}).get("runtime") or {}
+    candidates = [runtime.get("version") if isinstance(runtime, dict) else None]
+    candidates.append((data.get("engines") or {}).get("node"))
+    majors = []
+    for spec in candidates:
+        match = re.match(r"\s*(?:\^|~|>=|>)?\s*v?(\d+)", str(spec or ""))
+        if spec and match:
+            majors.append(int(match.group(1)))
+    return max(majors) if majors else None
+
+
+def major_of(version: str) -> int:
+    return int(version.split(".")[0])
+
+
+def node_version(root: Path, when: datetime | None) -> str:
+    """The project's pinned major if it pins one; else the code's era, raised to the lowest major
+    the project accepts."""
+    major = pinned_major(root)
+    if major is not None:
+        for version, _ in NODE_LTS:
+            if major_of(version) == major:
+                return version
+    chosen = era_node(when)
+    needed = required_major(root)
+    if needed is not None and major_of(chosen) < needed:
+        newer = [v for v, _ in NODE_LTS if major_of(v) >= needed]
+        chosen = newer[0] if newer else NODE_LTS[-1][0]
+    return chosen
+
+
+def standalone_node(version: str, install_dir: str | None = None) -> Path:
+    """Download (if needed) and return the official Node.js `version` for linux-x64."""
+    root = Path(install_dir or get_settings().node_install_dir).resolve()
+    name = f"node-v{version}-linux-x64"
+    binary = root / name / "bin" / "node"
+    if binary.is_file():
+        return binary
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        archive = Path(tmp) / f"{name}.tar.xz"
+        subprocess.run(
+            ["curl", "-fsSL", "-o", str(archive), f"{DIST}/v{version}/{name}.tar.xz"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        with tarfile.open(archive) as tar:
+            tar.extractall(tmp, filter="tar")
+        shutil.move(str(Path(tmp) / name), str(root / name))
+    return binary
+
+
+PNPM_FOR_LOCKFILE = {"5.3": "6", "5.4": "7", "6.0": "8", "6.1": "8", "7.0": "9", "9.0": "9"}
+
+
+def pinned_manager(root: Path) -> tuple[str, str] | None:
+    """(name, version) from package.json's packageManager field, e.g. ("pnpm", "8.15.1"), or
+    from devEngines.packageManager."""
+    data = package_json(root)
+    match = re.match(r"(pnpm|yarn|npm)@(\d[\w.-]*)", str(data.get("packageManager") or ""))
+    if match:
+        return match.group(1), match.group(2)
+    dev = (data.get("devEngines") or {}).get("packageManager")
+    if isinstance(dev, dict) and dev.get("name") in ("pnpm", "yarn", "npm"):
+        version = re.sub(r"^[\^~>=v\s]+", "", str(dev.get("version") or "")) or "latest"
+        return str(dev["name"]), version
+    return None
+
+
+def pnpm_version(root: Path) -> str:
+    pinned = pinned_manager(root)
+    if pinned and pinned[0] == "pnpm":
+        return pinned[1]
+    lock = (root / "pnpm-lock.yaml").read_text(encoding="utf-8")[:200]
+    match = re.search(r"lockfileVersion:\s*'?([\d.]+)", lock)
+    return PNPM_FOR_LOCKFILE.get(match.group(1) if match else "", "9")
+
+
+def npx(package: str, binary: str, old_npm: bool = False) -> list[str]:
+    """Run `binary` from `package` without installing it globally. npm 6 (Node 14) has no --yes
+    and installs without asking; newer npm needs --yes not to prompt."""
+    return ["npx", *([] if old_npm else ["--yes"]), "-p", package, binary]
+
+
+def install_command(
+    root: Path, before: str | None, old_npm: bool = False
+) -> tuple[list[str], dict[str, str]]:
+    """The install command for the project's package manager, and extra environment for it.
+
+    pnpm and yarn run through npx at the version the project pins (npm honours the machine's
+    proxy and certificate settings, which corepack in older Node does not)."""
+    pinned = pinned_manager(root)
+    env = {"CI": "true", "npm_config_update_notifier": "false"}
+    if (pinned and pinned[0] == "pnpm") or (root / "pnpm-lock.yaml").exists():
+        pnpm = f"pnpm@{pnpm_version(root)}"
+        return [
+            *npx(pnpm, "pnpm", old_npm),
+            "install",
+            "--frozen-lockfile",
+            "--ignore-scripts",
+            # Hoisted like npm: older test runners look for their peers (vite) at the top level.
+            "--shamefully-hoist",
+        ], env
+    if (pinned and pinned[0] == "yarn") or (root / "yarn.lock").exists():
+        env |= {"YARN_NODE_LINKER": "node-modules", "YARN_ENABLE_SCRIPTS": "0"}
+        rc = root / ".yarnrc.yml"
+        yarn_path = (
+            re.search(r"^yarnPath:\s*(\S+)", rc.read_text(encoding="utf-8"), re.MULTILINE)
+            if rc.exists()
+            else None
+        )
+        if yarn_path:  # Yarn 2+ committed to the repository
+            return ["node", yarn_path.group(1), "install"], env
+        if pinned and pinned[0] == "yarn" and not pinned[1].startswith("1."):
+            yarn = f"@yarnpkg/cli-dist@{pinned[1]}"
+            return [*npx(yarn, "yarn", old_npm), "install"], env
+        yarn1 = npx("yarn@1", "yarn", old_npm)
+        return [*yarn1, "install", "--frozen-lockfile", "--ignore-scripts"], env
+    flags = ["--ignore-scripts", "--no-audit", "--no-fund"]
+    if (root / "package-lock.json").exists() or (root / "npm-shrinkwrap.json").exists():
+        return ["npm", "ci", *flags], env
+    return ["npm", "install", *flags, *([f"--before={before}"] if before else [])], env
+
+
+def install_node_env(
+    root: Path, when: datetime | None, run: Runner = run_with_env, node: Path | None = None
+) -> Path:
+    """Install the checkout's dependencies with a Node of its era; returns the node used."""
+    node = node or standalone_node(node_version(root, when))
+    major = re.search(r"node-v(\d+)\.", str(node))
+    old_npm = bool(major and int(major.group(1)) < 16)
+    command, extra = install_command(root, when.date().isoformat() if when else None, old_npm)
+    env = {**os.environ, **extra, "PATH": f"{node.parent}{os.pathsep}{os.environ.get('PATH', '')}"}
+    run(command, env, root)
+    (root / NODE_MARKER).write_text(str(node) + "\n", encoding="utf-8")
+    fw = project_framework(root)
+    if fw is None:
+        raise ValueError(f"{root}: no package.json in the checkout names vitest or jest")
+    package = root if framework(root) else next(p for p in workspace_packages(root) if framework(p))
+    framework_entry(package, fw, root)  # raises if the framework did not install
+    return node
