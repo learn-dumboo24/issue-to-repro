@@ -116,8 +116,9 @@ anyone else sees it.
   report without a verified test; not_a_bug if triage labelled it anything other than bug.
 - headline: one plain sentence on what you found. No hedging words such as "likely" or "might";
   say what is known and what is not.
-- locations: the code involved, as path:line or path:start-end from the facts. Always give at
-  least one; the maintainer starts there.
+- locations: the code involved, as path:line or path:start-end from the facts, each string a bare
+  path with no words added. Always give at least one; the maintainer starts there. For a feature
+  with no code yet, give the file where it would go or the closest existing one.
 - tried: what was run and what happened, in one or two sentences; empty if nothing was run.
 - missing: what would make it reproducible, from this list only: {", ".join(MISSING_ITEMS)}.
   Use "none" only when nothing is missing.
