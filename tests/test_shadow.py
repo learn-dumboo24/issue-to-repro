@@ -189,6 +189,17 @@ def test_run_candidate_without_an_attempt(checkout):
     )
 
 
+def test_run_candidate_takes_the_label_and_review_from_the_team(checkout):
+    def run(prompt, settings):
+        agent_run = fake_run(classifier=None)(prompt, settings)
+        agent_run.triage = {"label": "bug"}
+        agent_run.accepted = False
+        return agent_run
+
+    result = run_candidate(candidate(), lambda r, n: checkout, run, Settings())
+    assert (result.classification, result.accepted) == ("bug", False)
+
+
 def test_a_failed_checkout_is_recorded_not_raised(tmp_path):
     def prepare(repo, number):
         raise subprocess.CalledProcessError(1, ["uv"], stderr="build failed")

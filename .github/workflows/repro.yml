@@ -1,0 +1,190 @@
+name: issue-to-repro
+
+# Reusable workflow: a maintainer comments `/repro` on an issue to run the agent team on it, reads
+# the result on the workflow run page, then comments `/repro post` to post it on the issue.
+# Nothing is posted without that second comment. Copy examples/issue-to-repro.yml into your
+# repository to call it.
+#
+# No job holds both the Claude API key and a write token:
+# - gate: checks the commenter has write access; reacts to the comment. No key.
+# - reproduce: read-only token and the key. Agent-written tests run only in the Docker sandbox
+#   (no network, no credentials). Posts nothing; stores result.json as an artifact.
+# - acknowledge / post: write access to issues, no key, run no code from the repository.
+on:
+  workflow_call:
+    inputs:
+      tool_ref:
+        description: "Branch, tag or commit of learn-dumboo24/issue-to-repro to run (match your uses: ref)"
+        type: string
+        default: main
+      reproducer_model:
+        description: "Claude model for the reproducer and reviewer"
+        type: string
+        default: claude-opus-5-5
+      triager_model:
+        description: "Claude model for the triager and reporter"
+        type: string
+        default: claude-haiku-5-5
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: issue-to-repro-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Check the request
+    if: github.event_name == 'issue_comment' && !github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write  # the reaction on the comment
+    outputs:
+      command: ${{ steps.check.outputs.command }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: learn-dumboo24/issue-to-repro
+          ref: ${{ inputs.tool_ref }}
+          path: .issue-to-repro
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3  # no moving v10 tag upstream; pin exact
+      - name: Read the command and check write access
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          request=$(uv run --frozen --project .issue-to-repro issue-to-repro action check --event "$GITHUB_EVENT_PATH")
+          command=$(jq -r '.command // empty' <<< "$request")
+          if [ -z "$command" ]; then
+            echo "Not a /repro command; nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          actor=$(jq -r '.actor' <<< "$request")
+          permission=$(gh api "repos/$REPO/collaborators/$actor/permission" --jq .permission)
+          case "$permission" in
+            admin|maintain|write) ;;
+            *)
+              echo "@$actor has $permission access; /repro needs write access." >> "$GITHUB_STEP_SUMMARY"
+              exit 0 ;;
+          esac
+          gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes --silent
+          echo "command=$command" >> "$GITHUB_OUTPUT"
+
+  reproduce:
+    name: Reproduce (Docker sandbox)
+    needs: gate
+    if: needs.gate.outputs.command == 'run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check the Claude API key is configured
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add an ANTHROPIC_API_KEY repository secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          path: workspace/target
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: learn-dumboo24/issue-to-repro
+          ref: ${{ inputs.tool_ref }}
+          path: .issue-to-repro
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Install issue-to-repro
+        run: uv sync --frozen --project .issue-to-repro
+      - name: Pull the sandbox image
+        run: docker pull -q mirror.gcr.io/library/debian:bookworm-slim
+      - name: Run the agent team
+        env:
+          SANDBOX: docker
+          WORKSPACE_ROOT: workspace
+          PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
+          PYTHONDONTWRITEBYTECODE: "1"
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TRIAGER_MODEL: ${{ inputs.triager_model }}
+          REPORTER_MODEL: ${{ inputs.triager_model }}
+          REPRODUCER_MODEL: ${{ inputs.reproducer_model }}
+          REVIEWER_MODEL: ${{ inputs.reproducer_model }}
+        run: |
+          uv run --frozen --project .issue-to-repro issue-to-repro action run \
+            --event "$GITHUB_EVENT_PATH" --checkout workspace/target --out repro-out
+          cat repro-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: issue-to-repro-${{ github.event.issue.number }}
+          path: repro-out/result.json
+          if-no-files-found: error
+          retention-days: 30
+
+  acknowledge:
+    name: React with the outcome
+    needs: reproduce
+    if: always() && needs.reproduce.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          CONTENT: ${{ needs.reproduce.result == 'success' && 'rocket' || 'confused' }}
+        run: gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content="$CONTENT" --silent
+
+  post:
+    name: Post the stored result
+    needs: gate
+    if: needs.gate.outputs.command == 'post'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read  # the artifact from the /repro run
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: learn-dumboo24/issue-to-repro
+          ref: ${{ inputs.tool_ref }}
+          path: .issue-to-repro
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Post the latest result for this issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          artifact=$(gh api "repos/$REPO/actions/artifacts?name=issue-to-repro-$ISSUE&per_page=1" \
+            --jq '.artifacts[0] | select(.expired == false) | .id')
+          if [ -z "$artifact" ]; then
+            echo "::error::No stored result for #$ISSUE. Comment /repro first."
+            gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=confused --silent
+            exit 1
+          fi
+          mkdir -p stored
+          gh api "repos/$REPO/actions/artifacts/$artifact/zip" > stored/result.zip
+          unzip -q stored/result.zip -d stored
+          uv run --frozen --project .issue-to-repro issue-to-repro action comment \
+            --result stored/result.json --event "$GITHUB_EVENT_PATH" > body.md
+          url=$(gh api "repos/$REPO/issues/$ISSUE/comments" -F body=@body.md --jq .html_url)
+          gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=rocket --silent
+          echo "Posted: $url" >> "$GITHUB_STEP_SUMMARY"
