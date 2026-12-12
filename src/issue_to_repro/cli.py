@@ -43,10 +43,32 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--issues", help="Comma-separated issue numbers to run (default: all)")
     run.add_argument("--limit", type=int, help="Run at most this many cases")
     run.add_argument("--trace", help="Write OpenTelemetry spans here (JSON lines)")
+    for name, text in [
+        ("prepare", "Build checkouts and case directories for agents run outside this process"),
+        ("score", "Score case directories filled by such agents, like a backtest"),
+    ]:
+        sub = backtest_commands.add_parser(name, help=text)
+        sub.add_argument("--dataset", required=True, help="Dataset .jsonl")
+        sub.add_argument("--source", required=True, help="Full clone of the dataset's repository")
+        sub.add_argument("--eval-dir", required=True, help="One directory per case goes here")
+        sub.add_argument("--issues", help="Comma-separated issue numbers (default: all)")
+        sub.add_argument("--limit", type=int, help="At most this many cases")
+        if name == "score":
+            sub.add_argument("--out", required=True, help="Results .jsonl (appended)")
+    review = backtest_commands.add_parser("review-prompt", help="Print a case's reviewer task")
+    review.add_argument("--case-dir", required=True)
+    status = backtest_commands.add_parser("status", help="Progress of each case directory")
+    status.add_argument("--eval-dir", required=True)
     report = backtest_commands.add_parser("report", help="Summarise a results file as Markdown")
     report.add_argument("--results", required=True, help="Results .jsonl")
     report.add_argument("--title", default="Backtest results")
     report.add_argument("--out", help="Write Markdown here instead of printing it")
+
+    tool = commands.add_parser("tool", help="Run one agent tool for a prepared case directory")
+    tool.add_argument("name", choices=["find_code", "search_code", "read_file", "run_reproduction"])
+    tool.add_argument("--case-dir", required=True, help="From `backtest prepare`")
+    tool.add_argument("--args", default="{}", help="Tool arguments as JSON (repo_dir is filled in)")
+    tool.add_argument("--test-file", help="run_reproduction: read test_code from this file")
 
     demo = commands.add_parser("demo", help="Run the agents on filed issues with reference fixes")
     demo_commands = demo.add_subparsers(dest="demo_command", required=True)
@@ -160,6 +182,21 @@ def main(argv: list[str] | None = None) -> None:
             _shadow_report(args.results, args.title, args.out)
     elif args.command == "trace":
         _trace_report(args.trace, args.title, args.out)
+    elif args.command == "tool":
+        _tool(args.name, args.case_dir, args.args, args.test_file)
+    elif args.backtest_command in ("prepare", "score"):
+        _agent_eval(args)
+    elif args.backtest_command == "review-prompt":
+        from .backtest.agent_eval import review_prompt
+
+        print(review_prompt(args.case_dir))
+    elif args.backtest_command == "status":
+        import json
+
+        from .backtest.agent_eval import status
+
+        for row in status(args.eval_dir):
+            print(json.dumps(row))
     elif args.backtest_command == "run":
         _backtest_run(args.dataset, args.source, args.out, args.issues, args.limit, args.trace)
     else:
@@ -193,6 +230,39 @@ def _reproduce(repo: str, number: int, checkout: str, dry_run: bool) -> None:
         f"about ${run.cost_usd or 0:.3f}{stopped}]",
         file=sys.stderr,
     )
+
+
+def _tool(name: str, case_dir: str, args_json: str, test_file: str | None) -> None:
+    import json
+    from pathlib import Path
+
+    from .backtest.agent_eval import run_tool
+
+    args = json.loads(args_json)
+    if not isinstance(args, dict):
+        raise SystemExit("--args must be a JSON object")
+    if test_file:
+        args["test_code"] = Path(test_file).read_text(encoding="utf-8")
+    print(json.dumps(run_tool(case_dir, name, args), indent=1, ensure_ascii=False))
+
+
+def _agent_eval(args: argparse.Namespace) -> None:
+    from .backtest import agent_eval
+    from .backtest.dataset import read_jsonl
+    from .config import get_settings
+
+    cases = read_jsonl(args.dataset)
+    if args.issues:
+        wanted = {int(n) for n in args.issues.split(",")}
+        cases = [c for c in cases if c.issue_number in wanted]
+    cases = cases[: args.limit] if args.limit else cases
+    settings = get_settings()
+    if args.backtest_command == "prepare":
+        for row in agent_eval.prepare(cases, args.source, args.eval_dir, settings.workspace_root):
+            state = "setup_error" if "setup_error" in row else "ready"
+            print(f"{row['case_id']}: {state} {row['case_dir']}")
+    else:
+        agent_eval.score(cases, args.source, args.eval_dir, args.out, settings)
 
 
 def _dataset_build(repo: str, checkout: str, since: str, out: str) -> None:
