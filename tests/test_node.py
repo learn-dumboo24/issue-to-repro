@@ -437,6 +437,42 @@ def test_fix_check_installs_a_fix_s_dependency_changes(tmp_path, monkeypatch):
     assert (root / "src.ts").read_text() == "bug\n"
 
 
+def test_fix_check_spots_a_fix_tree_that_does_not_build(tmp_path, monkeypatch):
+    """immer#502: the fix commit imports a module its own tree lacks, so no test loads on it. A test
+    the project already had fails to load too, on the fix but not on the base: no verdict."""
+    from issue_to_repro.backtest import runner
+    from issue_to_repro.backtest.dataset import Case
+
+    root = tmp_path / "repo"
+    _write(root, {"devDependencies": {"jest": "29"}})
+    (root / "__tests__").mkdir()
+    (root / "__tests__" / "base.test.ts").write_text("old test\n")
+    (root / "src.ts").write_text("bug\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "base")
+    base = _git(root, "rev-parse", "HEAD")
+    (root / "src.ts").write_text("import './missing'\n")
+    _git(root, "commit", "-qam", "fix")
+    fix = _git(root, "rev-parse", "HEAD")
+    _git(root, "checkout", "-q", base)
+    case = Case("o/r", 1, "t", "b", (), "u", "2024-01-01", fix, base, "2024-01-02", "fix",
+                ("src.ts",), ())  # fmt: skip
+    (root / "__tests__" / "issue-repro-1.test.ts").write_text("agents' test\n")
+
+    def run(r, t):
+        broken = "missing" in (root / "src.ts").read_text()
+        return {"runs": ["invalid" if broken else "failed"]}
+
+    monkeypatch.setattr(runner, "rerun_test", run)
+    runs = runner.check_against_fix(root, case, "__tests__/issue-repro-1.test.ts")
+    assert runs == ["invalid", runner.FIX_BROKEN]
+    assert runner.fix_verdict(runs) is None
+    assert not (root / "__tests__" / "issue-repro-control.test.ts").exists()
+    # A test that fails to load only on the fix is a wrong test: the verdict stays False.
+    assert runner.fix_verdict(["invalid"]) is False and runner.fix_verdict(["passed"]) is True
+
+
 def test_setup_note_offers_an_existing_test_s_imports(tmp_path):
     """The reproducer copies an existing test's imports instead of searching for them."""
     _write(tmp_path, {"devDependencies": {"vitest": "1"}})

@@ -130,7 +130,7 @@ def _run_case(
         if last["verdict"] == "reproduced":
             with TRACER.start_as_current_span("backtest.fix_check"):
                 fix_runs = check_against_fix(checkout, case, last["test_path"])
-            fail_to_pass = all(outcome == "passed" for outcome in fix_runs)
+            fail_to_pass = fix_verdict(fix_runs)
     return CaseResult(
         case_id=case.case_id,
         issue_number=case.issue_number,
@@ -187,6 +187,42 @@ def dependency_changes(checkout: Path, case: Case) -> list[str]:
     return [path for path in done.stdout.split() if Path(path).name in NODE_DEPENDENCY_FILES]
 
 
+# Appended to the fix runs when the fix's own tree does not build: a test the project already had
+# fails to load on it but loads on the base (immer#502 imports a module its commit lacks).
+FIX_BROKEN = "fix_does_not_build"
+BROKEN_RUNS = ("invalid", "error")
+
+
+def fix_verdict(fix_runs: list[str]) -> bool | None:
+    """fail_to_pass from the fix runs; None when the fix tree itself does not build."""
+    if FIX_BROKEN in fix_runs:
+        return None
+    return all(outcome == "passed" for outcome in fix_runs)
+
+
+def _control_test(checkout: Path, test_path: str) -> Path | None:
+    """A copy of an existing project test beside the agents' test, under a name the sandbox runs.
+    Node checkouts only."""
+    from ..tools import node
+
+    if not node.is_node_checkout(checkout):
+        return None
+    target = checkout / test_path
+    nearby = [t for t in node.existing_tests(checkout) if t.parent == target.parent]
+    if not nearby:
+        return None
+    source = nearby[0]
+    suffix = node.EXISTING_TEST.search(source.name)
+    copy = target.parent / f"issue-repro-control{suffix.group(0) if suffix else '.test.js'}"
+    copy.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+    return copy
+
+
+def _loads(checkout: Path, control: Path) -> bool:
+    runs = rerun_test(str(checkout), str(control.relative_to(checkout)))["runs"]
+    return runs[-1] not in BROKEN_RUNS
+
+
 def check_against_fix(checkout: Path, case: Case, test_path: str) -> list[str]:
     """Apply the real fix's source changes, rerun the agents' test, then restore the base.
 
@@ -203,12 +239,21 @@ def check_against_fix(checkout: Path, case: Case, test_path: str) -> list[str]:
     try:
         if deps:
             install_node_env(checkout, commit_date(checkout, case.fix_commit), node=node)
-        return list(rerun_test(str(checkout), test_path)["runs"])
+        runs = list(rerun_test(str(checkout), test_path)["runs"])
+        control = _control_test(checkout, test_path) if runs[-1] in BROKEN_RUNS else None
+        control_broken_on_fix = control is not None and not _loads(checkout, control)
     finally:
         # The agents' test file is untracked, so a hard reset keeps it.
         subprocess.run([*git, "reset", "--quiet", "--hard", case.base_commit], check=True)
         if deps:
             install_node_env(checkout, commit_date(checkout, case.base_commit), node=node)
+    if control is not None:
+        try:
+            if control_broken_on_fix and _loads(checkout, control):
+                runs.append(FIX_BROKEN)
+        finally:
+            control.unlink(missing_ok=True)
+    return runs
 
 
 def run_backtest(
