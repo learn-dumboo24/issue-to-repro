@@ -319,7 +319,13 @@ def test_typecheck_twins_do_not_hide_a_failure():
     suites[1]["assertionResults"] = [broken_types]
     suites[0]["assertionResults"] = [dict(runtime, status="passed")]
     output = json.dumps({"numTotalTests": 2, "testResults": suites})
-    assert node.classify(1, output) == "partial"
+    assert node.classify(1, output) == "partial"  # untitled: cannot tell they are twins
+    # zod#5678: a type-level test passes at runtime by design; its failing twin is the result.
+    suites[1]["assertionResults"] = [dict(broken_types, title="it breaks")]
+    suites[0]["assertionResults"] = [dict(runtime, status="passed", title="it breaks")]
+    output = json.dumps({"numTotalTests": 2, "testResults": suites})
+    assert node.classify(1, output) == "failed"
+    assert node.failure_summary(output).endswith("1 failed, 0 passed, 1 total")
 
 
 def test_typecheck_mode_exit_code_after_a_clean_report_is_a_pass():

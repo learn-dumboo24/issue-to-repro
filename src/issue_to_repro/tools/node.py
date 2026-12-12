@@ -250,21 +250,35 @@ def find_report(output: str) -> dict[str, Any] | None:
     return None
 
 
-def _counted(test: dict[str, Any]) -> bool:
+def _counted(test: dict[str, Any], type_failures: frozenset[str] = frozenset()) -> bool:
     """Whether a result counts. Vitest's typecheck mode (on in some projects' configs) adds a
     type-only twin of every test that passes whenever the file compiles, so a passing twin says
-    nothing about the bug. A failing one is a real type error and still counts."""
+    nothing about the bug. A failing one is a real type error and still counts, and then the
+    runtime twin's pass does not: a type-level test passes at runtime by design (zod#5678)."""
     meta = test.get("meta") or {}
-    return not (meta.get("typecheck") and test.get("status") == "passed")
+    if meta.get("typecheck"):
+        return test.get("status") != "passed"
+    return not (test.get("status") == "passed" and test.get("title") in type_failures)
+
+
+def _type_failures(report: dict[str, Any]) -> frozenset[str]:
+    """Titles of tests whose typecheck twin failed."""
+    return frozenset(
+        str(t.get("title"))
+        for suite in report.get("testResults") or []
+        for t in suite.get("assertionResults") or []
+        if (t.get("meta") or {}).get("typecheck") and t.get("status") == "failed" and t.get("title")
+    )
 
 
 def _tally(report: dict[str, Any]) -> tuple[int, int, int]:
     """(total, failed, passed) over the results that count."""
+    failures = _type_failures(report)
     tests = [
         t
         for suite in report.get("testResults") or []
         for t in suite.get("assertionResults") or []
-        if _counted(t)
+        if _counted(t, failures)
     ]
     if not tests and not any(s.get("assertionResults") for s in report.get("testResults") or []):
         return (
@@ -314,11 +328,12 @@ def failure_summary(output: str, limit: int = 4_000) -> str:
     if report is None:
         return output[-limit:]
     lines: list[str] = []
+    failures = _type_failures(report)
     for suite in report.get("testResults") or []:
         if suite.get("message"):
             lines.append(str(suite["message"]))
         for test in suite.get("assertionResults") or []:
-            if not _counted(test):
+            if not _counted(test, failures):
                 continue
             name = test.get("fullName") or test.get("title") or "test"
             lines.append(f"{test.get('status', '?')}: {name}")
