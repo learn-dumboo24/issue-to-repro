@@ -70,3 +70,48 @@ def test_read_jsonl_reports_bad_lines(tmp_path):
     path.write_text('{"repo": "o/r"}\n')
     with pytest.raises(ValueError, match="bad.jsonl:1"):
         read_jsonl(path)
+
+
+def test_a_pull_request_that_closes_one_issue_links_its_squash_commit(history):
+    from conftest import commit
+
+    repo, _, _ = history
+    commit(repo, "Fix parsing (#40)", {"pkg/core.py": "x = 7\n", "tests/test_core.py": "4"})
+    commit(repo, "Two fixes (#42)", {"pkg/core.py": "x = 8\n", "tests/test_core.py": "5"})
+    commit(repo, "Gone (#43)", {"pkg/core.py": "x = 9\n", "tests/test_core.py": "6"})
+    bodies = {40: "Fixes #41", 42: "Fixes #44, closes #45"}
+
+    def fetch(r, n):
+        if n == 43:
+            raise http_error(404)
+        if n in bodies:
+            return issue(n, pull_request=True) | {"body": bodies[n]}
+        return issue(n)
+
+    cases, _ = build_dataset("o/r", repo, since="2020-01-01", fetch=fetch)
+    assert [c.issue_number for c in cases] == [12, 41]
+    assert cases[1].fix_subject == "Fix parsing (#40)"
+
+
+def test_a_squash_commit_that_names_an_issue_number_is_not_linked(history):
+    from conftest import commit
+
+    repo, _, _ = history
+    commit(repo, "Fix parsing (#40)", {"pkg/core.py": "x = 7\n", "tests/test_core.py": "4"})
+    cases, _ = build_dataset("o/r", repo, since="2020-01-01", fetch=lambda r, n: issue(n))
+    assert [c.issue_number for c in cases] == [12]
+
+
+def test_errors_resolving_a_pull_request_propagate(history):
+    from conftest import commit
+
+    repo, _, _ = history
+    commit(repo, "Fix parsing (#40)", {"pkg/core.py": "x = 7\n", "tests/test_core.py": "4"})
+
+    def fetch(r, n):
+        if n == 40:
+            raise http_error(403)
+        return issue(n)
+
+    with pytest.raises(urllib.error.HTTPError):
+        build_dataset("o/r", repo, since="2020-01-01", fetch=fetch)

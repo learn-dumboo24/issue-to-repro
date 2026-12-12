@@ -291,15 +291,40 @@ def _tally(report: dict[str, Any]) -> tuple[int, int, int]:
     return len(tests), failed, passed
 
 
+ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+TS_JEST_ERROR = re.compile(r"^(?P<path>\S+?):(?P<line>\d+):(?P<col>\d+) - error (?P<code>TS\d+): ")
+NOT_THE_BUG_CODES = frozenset({"TS2307"})  # a module the test imports does not exist
+
+
+def _type_error_load(suite: dict[str, Any]) -> bool:
+    """Whether a suite failed to load only because ts-jest found type errors in the test file
+    itself. ts-jest type-checks a test before running it, so a type-level test fails this way
+    (immer#839); a wrong import or a syntax error is not a reproduction."""
+    message = ANSI_ESCAPE.sub("", str(suite.get("message") or ""))
+    if "TypeScript diagnostics" not in message:
+        return False
+    test_file = str(suite.get("name") or "")
+    errors = [m for line in message.splitlines() if (m := TS_JEST_ERROR.match(line.strip()))]
+    return bool(errors) and all(
+        test_file.endswith("/" + m["path"].lstrip("./"))
+        and m["code"] not in NOT_THE_BUG_CODES
+        and not m["code"].startswith("TS1")
+        for m in errors
+    )
+
+
 def classify(returncode: int, output: str) -> str:
     """One run's outcome, as sandbox.RunOutcome values: failed, passed, invalid, partial, error."""
     report = find_report(output)
     if report is None:
         return "error" if returncode else "invalid"
     suites = report.get("testResults") or []
-    load_failed = any(
-        s.get("status") == "failed" and not (s.get("assertionResults") or []) for s in suites
-    )
+    not_loaded = [
+        s for s in suites if s.get("status") == "failed" and not (s.get("assertionResults") or [])
+    ]
+    if not_loaded and len(not_loaded) == len(suites) and all(map(_type_error_load, not_loaded)):
+        return "failed"
+    load_failed = bool(not_loaded)
     total, failed, passed = _tally(report)
     if load_failed or total == 0:
         return "invalid"

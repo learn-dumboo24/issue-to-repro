@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from ..tools.github import fetch_issue
-from .mining import find_fix_commits
+from .mining import ISSUE_REF, find_fix_commits
 
 GONE_STATUSES = {404, 410}  # deleted or transferred issues
 
@@ -53,7 +53,21 @@ def build_dataset(
     """Mine `checkout` (a clone of `repo`) and attach issue text. Unknown errors propagate."""
     cases: list[Case] = []
     skipped: list[Skipped] = []
-    for fix in find_fix_commits(checkout, since=since):
+
+    def resolve_pr(number: int) -> int | None:
+        """The one issue a pull request's description closes, if it closes exactly one."""
+        try:
+            pr = fetch(repo, number)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in GONE_STATUSES:
+                raise
+            return None
+        if not pr["is_pull_request"]:
+            return None
+        closed = {int(n) for n in ISSUE_REF.findall(f"{pr['title']}\n{pr['body']}")}
+        return closed.pop() if len(closed) == 1 else None
+
+    for fix in find_fix_commits(checkout, since=since, resolve_pr=resolve_pr):
         try:
             issue = fetch(repo, fix.issue_number)
         except urllib.error.HTTPError as exc:

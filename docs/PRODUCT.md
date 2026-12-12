@@ -23,11 +23,11 @@ each with a measurable bar:
 
 | # | Quality | Bar | Today |
 |---|---|---|---|
-| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | Python: 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos; 16 of 20 sampled tests committable as written ([spot check](../results/team-opus/spot-check.md)). JavaScript, latest run: 31 of 32 (97%) confirmed, 18 of 20 committable as written, 0 wrong; 66 of 71 (93%) over the two runs since the runner fixes ([results](../results/team-javascript/run-3/README.md)). Human review still to do |
-| 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | Python: 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos. JavaScript, latest run: 31 of 50 (62%), 31 of 41 bugs (76%); 7 repos over three runs |
-| 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of projects with no config file | 106 of 106 Python and 148 of 150 JavaScript checkouts built and ran a test with no config (the newest zod pins a package manager pnpm cannot follow) |
+| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | Python: 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos; 16 of 20 sampled tests committable as written ([spot check](../results/team-opus/spot-check.md)). JavaScript: run 3, 31 of 32 (97%) confirmed, 18 of 20 committable as written, 0 wrong; run 4, 27 of 31 (87%); run 5, 18 of 20 (90%); 76 of 83 (92%) over runs 3 to 5, every miss agent judgment ([run 3](../results/team-javascript/run-3/README.md), [run 4](../results/team-javascript/run-4/README.md), [run 5](../results/team-javascript/run-5/README.md)). Not yet met on JavaScript. Human review still to do |
+| 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | Python: 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos. JavaScript, run 5: 18 of 29 bugs (62%), 21 of 29 (72%) with the runner fix that came out of it; 10 repos over five runs |
+| 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of projects with no config file | 106 of 106 Python and 236 of 250 JavaScript checkouts built and ran a test with no config (the newest zod pins a package manager pnpm cannot follow) |
 | 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 Python and 38 of 39 JavaScript issues with no test claimed, by an automatic check; human review still to do |
-| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Python: estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)). JavaScript, latest run: $0.32 and about 4.9 minutes end to end (4.4 minutes of model time), down from $0.38 and 5.5 minutes in the first run |
+| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Python: estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)). JavaScript: runs 3 and 4, $0.32 and 4.3 to 4.4 minutes of model time; run 5, $0.38 and 5.2 minutes (more calls per bug, harder repositories). Not met on run 5 |
 
 Plus two that are not optional: issue text is treated as untrusted input, and the code under test
 runs in a locked-down sandbox.
@@ -60,18 +60,22 @@ our own sandbox and the flow is controlled in code.
 | 3. Zero-setup environments (done) | Detects uv, pip, Poetry, Hatch, tox and nox setups; installs test extras; caches environments per commit | 3 |
 | 4. Useful non-reproductions (done) | Structured reports: code located, what was tried, what is missing, a drafted question for the reporter | 4 |
 | **5. One-step install (built, not yet run live)** | A GitHub Action any repo can add with its own Anthropic key: `/repro` comment trigger, maintainer approval, nothing posted without it | Makes 1 to 5 usable |
-| 6. Beyond Python (done: 150 issues over three runs, 7 repos) | JavaScript and TypeScript with vitest or jest, npm, pnpm and yarn lockfiles, monorepos, the Node release of the commit's era, type-level bugs checked with the project's `tsc` | 1, 2, 3, 5 |
+| 6. Beyond Python (done: 250 issues over five runs, 10 repos) | JavaScript and TypeScript with vitest or jest, npm, pnpm and yarn lockfiles, monorepos, the Node release of the commit's era, type-level bugs checked with the project's `tsc` | 1, 2, 3, 5 |
 
 Results per repository are in [results/team-opus](../results/team-opus/README.md) and
 [results/team-javascript](../results/team-javascript/README.md) (runs 2 and 3:
-[run-3](../results/team-javascript/run-3/README.md)).
+[run-3](../results/team-javascript/run-3/README.md), run 4: [run-4](../results/team-javascript/run-4/README.md), run 5: [run-5](../results/team-javascript/run-5/README.md)).
 
 What the JavaScript runs say to do next: the first run's misses were tests asserting more than the
 reported symptom, so the reproducer now asserts only the symptom, and type-level bugs are checked
 with `tsc`. The latest run's one miss asserted that nothing is thrown where the maintainers chose
-a clear error, so a crash test now checks for that crash. Trust on the latest run (97%) is above
-the bar on 32 claims; the next run on new issues measures the last rule changes, and a human
-review of a sample is still to do.
+a clear error, so a crash test now checks for that crash. Run 3 then met the trust bar (97%) and
+run 4 did not (87%): a feature request triaged as a bug, a test contradicting the project's own
+test, the wrong entry point, and a remedy the maintainers did not choose. The rules now cover all
+four. Run 5, with three new repositories, reached 90% (18 of 20): one test compared two formatted
+strings, and one issue was fixed by changing documentation only. It also showed that ts-jest's
+type errors read as invalid (three correct immer tests lost; now fixed) and that the rule on
+existing tests was too strong (now narrowed). A human review of a sample is still to do.
 
 Shadow runs on open issues continue after every step, with a written review, so the trust number
 is measured on issues no model has seen fixed.
