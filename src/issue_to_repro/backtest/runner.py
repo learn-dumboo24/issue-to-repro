@@ -80,7 +80,7 @@ def issue_prompt(issue_ref: str, title: str, body: str, checkout: Path) -> str:
     """The agents' task: reproduce `issue_ref` in `checkout`, given its frozen title and body."""
     from ..tools.node import is_node_checkout, setup_note
 
-    setup = f"{setup_note(checkout)}\n" if is_node_checkout(checkout) else ""
+    setup = f"{setup_note(checkout, f'{title}\n{body}')}\n" if is_node_checkout(checkout) else ""
     return (
         f"Reproduce GitHub issue {issue_ref}. The repository is checked out at {checkout}.\n"
         f"{setup}"

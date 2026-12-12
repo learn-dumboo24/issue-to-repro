@@ -258,12 +258,90 @@ def failure_summary(output: str, limit: int = 4_000) -> str:
     return ("\n".join(lines) + "\n" + counts)[-limit:]
 
 
-def setup_note(root: Path) -> str:
-    """One line for the agents: the project's test runner and how to name the test file."""
+IMPORT_LINE = re.compile(r"^\s*(import\b|\}?\s*from\s+['\"]|.*\brequire\(['\"])")
+MAX_HEADER_LINES = 15
+
+
+def existing_tests(root: Path) -> list[Path]:
+    """The project's own test files, outside node_modules and the tool's own tests."""
+    found = []
+    for path in root.rglob("*"):
+        if {"node_modules", ".git"} & set(path.parts):
+            continue
+        in_tests_dir = (
+            {"__tests__", "test", "tests"} & set(path.parts[len(root.parts) : -1])
+            and not any("fixture" in part for part in path.parts)
+            and re.search(r"\.[cm]?[jt]sx?$", path.name)
+            and not path.name.endswith(".d.ts")
+        )
+        if not (EXISTING_TEST.search(path.name) or in_tests_dir):
+            continue
+        if not TEST_NAME.match(path.name) and path.is_file():
+            found.append(path)
+    return sorted(found)
+
+
+def example_test(root: Path, issue_text: str) -> tuple[str, str] | None:
+    """An existing test to copy conventions from, and its import lines: the test whose file name
+    shares the most words with the issue, else the first. It saves the reproducer a search."""
+    tests = existing_tests(root)
+    if not tests:
+        return None
+    text = issue_text.lower()
+
+    def score(path: Path) -> int:
+        """How many words of the file name appear in the issue (stringifyQuery has query)."""
+        stem = path.name.split(".")[0]
+        parts = {p.lower() for p in re.split(r"[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])", stem)}
+        return sum(1 for part in parts if len(part) >= 3 and part in text)
+
+    best = max(tests, key=score)
+    try:
+        lines = best.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    head = lines[:40]
+    last = max((i for i, line in enumerate(head) if IMPORT_LINE.match(line)), default=-1)
+    if last < 0:
+        return None
+    header = head[: last + 1][:MAX_HEADER_LINES]
+    return str(best.relative_to(root)), "\n".join(header)
+
+
+def config_notes(root: Path) -> list[str]:
+    """Facts from the vitest config that change how a test is written."""
+    text = ""
+    for config in sorted(root.glob("vitest.*")) + sorted(root.glob("vite.config.*")):
+        try:
+            text += config.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+    notes = []
+    if re.search(r"\bglobals\s*:\s*true", text):
+        notes.append("describe, it and expect are globals, so no import is needed.")
+    if re.search(r"\btypecheck\s*:", text):
+        notes.append("Its vitest config also type-checks test files, so a type error fails a test.")
+    return notes
+
+
+def setup_note(root: Path, issue_text: str = "") -> str:
+    """The agents' setup lines: the project's test runner, how to name the test file, and an
+    existing test's imports to copy, so the reproducer need not search for its conventions."""
     fw = project_framework(root)
     runner = fw.value if fw else "an unknown test runner"
-    return (
+    note = (
         f"This is a JavaScript/TypeScript project tested with {runner}. Name the test file "
         f"issue-repro-<issue number>{test_extension(root)} and put it where the project keeps "
         "its tests, so the runner's configuration picks it up."
     )
+    notes = config_notes(root)
+    if notes:
+        note += " " + " ".join(notes)
+    example = example_test(root, issue_text)
+    if example:
+        path, header = example
+        note += (
+            f" An existing test, {path}, imports the code under test like this; use the same "
+            f"import paths relative to where you put your file:\n```\n{header}\n```"
+        )
+    return note

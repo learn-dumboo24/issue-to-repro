@@ -69,6 +69,9 @@ Rules for the test:
 - Assert the one property the issue says is wrong. Do not pin exact whole output (full strings,
   layout, whitespace, ordering) beyond what the issue spells out: a correct fix may produce it
   differently.
+- When the complaint is a crash, an exception, a hang or a warning, assert only that it no longer
+  happens. Do not also assert the value the reporter hopes to get back: maintainers often stop
+  the crash and decide the result differently.
 - Every test in the file must fail on the current code; run_reproduction rejects a file where any
   test passes. One test per expected behaviour, no debug prints, no commentary about attempts.
 Call give_up instead of writing a test when the bug needs something the sandbox cannot provide
@@ -90,6 +93,8 @@ OF THE REPORTED BUG. Accept only if all of these hold:
   the failure does not need (unused setup, prints, extra options);
 - it does not pin exact output (whole strings, layout, whitespace, ordering) that the issue does
   not spell out; a different correct fix must still pass it;
+- when the complaint is a crash, exception, hang or warning, it asserts only that this no longer
+  happens, not also the result the reporter hopes for;
 - it does not depend on network, time or randomness, and tests nothing the issue does not say.
 Use read_file if you need to check the code under test. Then call submit_review once: accept true
 or false, and if false, one concrete fix the reproducer can make.

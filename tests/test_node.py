@@ -365,3 +365,33 @@ def test_fix_check_installs_a_fix_s_dependency_changes(tmp_path, monkeypatch):
     assert seen == ["fixed\n"]
     assert installs == ["4.20", "4.18"]  # the fix's dependencies, then the base's again
     assert (root / "src.ts").read_text() == "bug\n"
+
+
+def test_setup_note_offers_an_existing_test_s_imports(tmp_path):
+    """The reproducer copies an existing test's imports instead of searching for them."""
+    _write(tmp_path, {"devDependencies": {"vitest": "1"}})
+    (tmp_path / "vitest.config.ts").write_text("export default { test: { globals: true } }")
+    tests = tmp_path / "test"
+    tests.mkdir()
+    (tests / "query.test.ts").write_text(
+        'import { describe } from "vitest";\nimport {\n  stringifyQuery,\n} from "../src";\n\ndescribe("q", () => {});\n'
+    )
+    (tests / "join.test.ts").write_text('import { joinURL } from "../src";\n')
+    (tests / "issue-repro-1.test.ts").write_text('import { x } from "../src";\n')
+    (tests / "fixture").mkdir()
+    (tests / "fixture" / "data.ts").write_text("export const a = 1;\n")
+
+    note = node.setup_note(tmp_path, "stringifyQuery drops an empty array")
+    assert "test/query.test.ts" in note
+    assert '} from "../src";\n```' in note  # the whole multi-line import, nothing after it
+    assert "describe, it and expect are globals" in note
+    assert node.existing_tests(tmp_path) == [tests / "join.test.ts", tests / "query.test.ts"]
+    assert node.example_test(tmp_path, "nothing matches")[0] == "test/join.test.ts"
+    (tmp_path / "vitest.config.ts").write_text("export default { test: { typecheck: {} } }")
+    assert "type-checks" in node.setup_note(tmp_path)
+
+
+def test_setup_note_without_tests(tmp_path):
+    _write(tmp_path, {"devDependencies": {"jest": "29"}})
+    assert node.example_test(tmp_path, "x") is None
+    assert "tested with jest" in node.setup_note(tmp_path)
