@@ -236,7 +236,7 @@ def test_demo_cli_runs_and_reports(monkeypatch, checkout, fix_dir, tmp_path, cap
         return checkout
 
     monkeypatch.setattr(checkout_module, "prepare_live_checkout", prepare)
-    monkeypatch.setattr(runner, "run_prompt_adk", fake_run())
+    monkeypatch.setattr(runner, "run_prompt_team", fake_run())
     args = ["--repo", "o/r", "--issues", str(issues_file), "--fix", str(fix_dir)]
     run_cli(monkeypatch, "demo", "run", *args, "--out", str(out), "--only", "1")
     assert prepared == [("o/r", 1)]

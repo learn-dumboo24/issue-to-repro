@@ -1,0 +1,85 @@
+"""The maintainer's report: rendered from the reporter's structured output and the pipeline facts.
+
+The reporter agent fills in `submit_report` (agents.SUBMIT_REPORT). The Markdown is built here, in
+code, so the verdict line and the test come from the pipeline, never from model text, and so a
+report's usefulness can be checked without a model (`is_useful`).
+"""
+
+import re
+from typing import Any
+
+HEADINGS = {
+    "reproduced": "REPRODUCED",
+    "not_reproduced": "NOT REPRODUCED",
+    "not_a_bug": "NOT A BUG REPORT",
+}
+
+MISSING_TEXT = {
+    "version": "the versions involved",
+    "input": "the exact input or code that triggers it",
+    "environment": "the environment (OS, Python, install method)",
+    "steps": "the steps to trigger it",
+    "expected_behaviour": "what the reporter expected instead",
+    "intermittent": "how often it happens",
+}
+
+CODE_LOCATION = re.compile(r"[\w./-]+\.\w+(?::\d+(?:-\d+)?)?")
+
+
+def outcome_for(verified: bool, label: str | None) -> str:
+    """The outcome the facts allow. The reporter cannot upgrade it."""
+    if verified:
+        return "reproduced"
+    return "not_reproduced" if label == "bug" else "not_a_bug"
+
+
+def render(
+    report: dict[str, Any],
+    *,
+    verified: bool,
+    label: str | None,
+    test_path: str | None,
+    test_code: str | None,
+) -> str:
+    """Markdown for the maintainer. The heading and the test come from the facts."""
+    outcome = outcome_for(verified, label)
+    heading = HEADINGS[outcome]
+    if outcome == "not_a_bug" and label:
+        heading += f" ({label.replace('_', ' ')})"
+    lines = [f"**{heading}:** {report.get('headline', '').strip()}"]
+    if verified and test_code:
+        name = test_path or "test_issue_repro.py"
+        lines += [
+            "",
+            f"```python\n# {name}\n{test_code.rstrip()}\n```",
+            "",
+            f"Run it with `python -m pytest {name}`.",
+        ]
+    locations = [loc for loc in report.get("locations", []) if loc.strip()]
+    if locations:
+        lines += ["", "**Code involved:** " + ", ".join(f"`{loc}`" for loc in locations)]
+    if report.get("tried", "").strip():
+        lines += ["", "**What was tried:** " + report["tried"].strip()]
+    missing = [m for m in report.get("missing", []) if m in MISSING_TEXT]
+    if missing and not verified:
+        lines += ["", "**Missing to reproduce it:** " + "; ".join(MISSING_TEXT[m] for m in missing)]
+    questions = report.get("questions", [])[:3]
+    if questions and not verified:
+        lines += ["", "**Questions for the reporter:**"]
+        lines += [f"- {q['question'].strip()} ({q['settles'].strip()})" for q in questions]
+    return "\n".join(lines)
+
+
+def is_useful(report: dict[str, Any] | None, label: str | None) -> bool:
+    """Bar 4: a non-reproduction names the code involved and, for a possible bug, what is missing.
+
+    A feature request or duplicate only has to name the code."""
+    if not report:
+        return False
+    names_code = any(CODE_LOCATION.fullmatch(loc.strip()) for loc in report.get("locations", []))
+    if not names_code:
+        return False
+    if label in ("feature_request", "duplicate"):
+        return True
+    says_missing = any(m in MISSING_TEXT for m in report.get("missing", []))
+    return says_missing or bool(report.get("questions"))

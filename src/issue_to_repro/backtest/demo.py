@@ -134,7 +134,7 @@ def run_issue(
         tokens=run.prompt_tokens + run.output_tokens,
         latency_s=round(time.monotonic() - started, 1),
         stopped=run.stopped,
-        models=f"{settings.coordinator_model}/{settings.worker_model}",
+        models=settings.models,
         report=run.final_text[:MAX_REPORT_CHARS],
         trace=run.trace[:MAX_TRACE_STEPS],
     )

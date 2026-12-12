@@ -32,6 +32,10 @@ WRONG_REASON = re.compile(
 SOME_PASSED = re.compile(
     r"^(?=.*\b\d+ failed\b)(?=.*\b\d+ x?passed\b).*\bin [\d.]+s\b", re.MULTILINE
 )
+# Evidence that pytest itself reported a failing test, from its summary line or its short test
+# summary. Exit code 1 alone is not enough: a crash at startup (say, an import error inside
+# pytest) also exits with 1, and must never count as a reproduced bug.
+REPORTED_FAILURE = re.compile(r"\b\d+ failed\b|^FAILED \S", re.MULTILINE)
 OUTPUT_TAIL_CHARS = 4_000
 
 
@@ -59,6 +63,8 @@ def classify_run(returncode: int, output: str) -> RunOutcome:
     if returncode == 1:
         if WRONG_REASON.search(output):
             return RunOutcome.INVALID
+        if not REPORTED_FAILURE.search(output):
+            return RunOutcome.ERROR
         # A test that passes on the buggy code shows nothing about the bug, and one asserting the
         # current behaviour would fail once the bug is fixed: every test in the file must fail.
         return RunOutcome.PARTIAL if SOME_PASSED.search(output) else RunOutcome.FAILED

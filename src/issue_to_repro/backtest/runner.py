@@ -5,7 +5,6 @@ reproduction only counts as *verified* if the agents' test also passes once the 
 is applied (fail-to-pass). Model text is recorded but never scored.
 """
 
-import asyncio
 import json
 import subprocess
 import time
@@ -19,7 +18,7 @@ from ..observability.tracing import TRACER
 from ..tools.sandbox import rerun_test
 from .checkout import prepare_checkout
 from .dataset import Case
-from .pricing import price_of, worst_case_cost
+from .pricing import worst_case_cost
 
 MAX_REPORT_CHARS = 4_000
 MAX_TRACE_STEPS = 300
@@ -37,6 +36,11 @@ class AgentRun:
     final_text: str = ""
     stopped: str | None = None  # why the run ended early, if it did
     trace: list[str] = field(default_factory=list)  # one compact line per agent step
+    accepted: bool | None = None  # the reviewer's decision on the last verified test, if asked
+    triage: dict[str, Any] | None = None  # the triager's structured report
+    cost_usd: float | None = None  # from each call's own model and token counts
+    cost_unpriced: bool = False  # some call used a model with no known price
+    report: dict[str, Any] | None = None  # the reporter's structured report (agents.SUBMIT_REPORT)
 
 
 @dataclass
@@ -56,9 +60,12 @@ class CaseResult:
     stopped: str | None
     final_report: str
     error: str | None = None
-    models: str = ""  # "coordinator/worker" model ids, so runs on different models stay apart
+    models: str = ""  # the team's model ids, so runs on different models stay apart
     trace: list[str] = field(default_factory=list)
     cost_usd: float | None = None  # upper-bound estimate (backtest/pricing.py); None if unpriced
+    accepted: bool | None = None  # reviewer's decision on the last sandbox-verified test
+    label: str | None = None  # triage label: bug, question, feature_request, duplicate, needs_info
+    report: dict[str, Any] | None = None  # the reporter's structured report, if it gave one
 
 
 RunAgents = Callable[[Case, Path, Settings], AgentRun]
@@ -83,7 +90,7 @@ def issue_prompt(issue_ref: str, title: str, body: str, checkout: Path) -> str:
 
 def run_case(case: Case, prepare: Prepare, run_agents: RunAgents, settings: Settings) -> CaseResult:
     """One case, traced as `backtest.case` with child spans for each stage."""
-    models = f"{settings.coordinator_model}/{settings.worker_model}"
+    models = settings.models
     with TRACER.start_as_current_span(
         "backtest.case", attributes={"case.id": case.case_id, "case.models": models}
     ) as span:
@@ -135,9 +142,12 @@ def _run_case(
         latency_s=round(time.monotonic() - started, 1),
         stopped=run.stopped,
         final_report=run.final_text[:MAX_REPORT_CHARS],
-        models=f"{settings.coordinator_model}/{settings.worker_model}",
+        models=settings.models,
         trace=run.trace[:MAX_TRACE_STEPS],
-        cost_usd=_estimate_cost(settings, run.prompt_tokens, run.output_tokens),
+        cost_usd=run_cost(run),
+        accepted=run.accepted,
+        label=(run.triage or {}).get("label"),
+        report=run.report,
     )
 
 
@@ -173,7 +183,7 @@ def run_backtest(
 ) -> list[CaseResult]:
     """Run each case not already in `out_path`, appending one JSON line per result."""
     settings = settings or get_settings()
-    run_agents = run_agents or run_agents_adk
+    run_agents = run_agents or run_agents_team
     out = Path(out_path)
     done = {r["case_id"] for r in map(json.loads, _lines(out)) if not is_retryable(r)}
     cap = settings.backtest_max_usd
@@ -205,15 +215,11 @@ def run_backtest(
     return results
 
 
-def _estimate_cost(settings: Settings, prompt_tokens: int, output_tokens: int) -> float | None:
-    """Upper-bound cost, priced at the pricier of the two configured models."""
-    try:
-        prices = [price_of(settings.coordinator_model), price_of(settings.worker_model)]
-    except ValueError:
+def run_cost(run: AgentRun) -> float | None:
+    """Upper-bound cost of a run (every prompt token priced as uncached input); None if unpriced."""
+    if run.cost_unpriced:
         return None
-    rate_in = max(p.input_per_mtok for p in prices)
-    rate_out = max(p.output_per_mtok for p in prices)
-    return (prompt_tokens * rate_in + output_tokens * rate_out) / 1e6
+    return round(run.cost_usd, 6) if run.cost_usd is not None else 0.0
 
 
 def is_retryable(result: dict[str, Any]) -> bool:
@@ -227,59 +233,16 @@ def default_prepare(source: str | Path, workspace_root: str | Path) -> Prepare:
     return lambda case: prepare_checkout(source, case, workspace_root)
 
 
-def run_agents_adk(case: Case, checkout: Path, settings: Settings) -> AgentRun:  # pragma: no cover
-    """Run the real agents (exercised by live backtests, not unit tests)."""
-    return run_prompt_adk(build_prompt(case, checkout), settings)
+def run_agents_team(case: Case, checkout: Path, settings: Settings) -> AgentRun:
+    """Run the real agent team (exercised by live backtests; the team has its own tests)."""
+    return run_prompt_team(build_prompt(case, checkout), settings)
 
 
-def run_prompt_adk(prompt: str, settings: Settings) -> AgentRun:  # pragma: no cover
-    """Run the agent pipeline on one prompt, offline (the issue text is in the prompt)."""
-    return asyncio.run(_run_agents_adk(prompt, settings))
+def run_prompt_team(prompt: str, settings: Settings) -> AgentRun:  # pragma: no cover - live API
+    """Run the agent team on one prompt; the issue text is in the prompt."""
+    from ..team import run_team
 
-
-async def _run_agents_adk(prompt: str, settings: Settings) -> AgentRun:  # pragma: no cover
-    from google.adk.agents.invocation_context import LlmCallsLimitExceededError
-    from google.adk.agents.run_config import RunConfig
-    from google.adk.runners import InMemoryRunner
-    from google.genai import errors, types
-
-    from ..agents import build_agents
-
-    runner = InMemoryRunner(agent=build_agents(settings, offline=True), app_name="backtest")
-    session = await runner.session_service.create_session(app_name="backtest", user_id="backtest")
-    message = types.Content(role="user", parts=[types.Part(text=prompt)])
-    config = RunConfig(max_llm_calls=settings.backtest_max_llm_calls)
-    run = AgentRun()
-    try:
-        async for event in runner.run_async(
-            user_id="backtest", session_id=session.id, new_message=message, run_config=config
-        ):
-            usage = event.usage_metadata
-            if usage:
-                run.llm_calls += 1
-                run.prompt_tokens += usage.prompt_token_count or 0
-                run.output_tokens += (usage.candidates_token_count or 0) + (
-                    usage.thoughts_token_count or 0
-                )
-            for response in event.get_function_responses():
-                if response.name == "run_reproduction_tool" and response.response:
-                    run.repro_results.append(dict(response.response))
-            text = ""
-            if event.content and event.content.parts:
-                text = "".join(part.text or "" for part in event.content.parts).strip()
-            calls = [(c.name or "?", dict(c.args or {})) for c in event.get_function_calls()]
-            if calls or text:
-                run.trace.append(trace_line(event.author, calls, text))
-            if event.author == "reporter" and text:
-                run.final_text = text
-            if run.prompt_tokens + run.output_tokens > settings.backtest_max_tokens:
-                run.stopped = "token_budget"
-                break
-    except LlmCallsLimitExceededError:
-        run.stopped = "llm_call_limit"
-    except errors.APIError as exc:
-        run.stopped = f"api_error {exc.code}: {exc.message}"[:300]
-    return run
+    return run_team(prompt, settings)
 
 
 def _failed(case: Case, verdict: str, error: str, started: float) -> CaseResult:

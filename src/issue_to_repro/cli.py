@@ -1,15 +1,12 @@
 """Command line: `issue-to-repro reproduce | dataset build | backtest run|report | demo run|report | ...`."""
 
 import argparse
-import asyncio
 import re
 import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from google.adk.agents import BaseAgent
 
 ISSUE_REF = re.compile(r"^(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(?P<number>\d+)$")
 
@@ -24,7 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--checkout", required=True, help="Local checkout of the repo (under WORKSPACE_ROOT)"
     )
     reproduce.add_argument(
-        "--dry-run", action="store_true", help="Build the agents without calling Gemini"
+        "--dry-run", action="store_true", help="Show the agent team without calling any model"
     )
 
     dataset = commands.add_parser("dataset", help="Backtest datasets")
@@ -37,17 +34,43 @@ def build_parser() -> argparse.ArgumentParser:
 
     backtest = commands.add_parser("backtest", help="Replay a dataset and score the agents")
     backtest_commands = backtest.add_subparsers(dest="backtest_command", required=True)
-    run = backtest_commands.add_parser("run", help="Run the agents on dataset cases (calls Gemini)")
+    run = backtest_commands.add_parser(
+        "run", help="Run the agent team on dataset cases (calls Claude)"
+    )
     run.add_argument("--dataset", required=True, help="Dataset .jsonl")
     run.add_argument("--source", required=True, help="Full clone of the dataset's repository")
     run.add_argument("--out", required=True, help="Results .jsonl (appended; reruns resume)")
     run.add_argument("--issues", help="Comma-separated issue numbers to run (default: all)")
     run.add_argument("--limit", type=int, help="Run at most this many cases")
     run.add_argument("--trace", help="Write OpenTelemetry spans here (JSON lines)")
+    for name, text in [
+        ("prepare", "Build checkouts and case directories for agents run outside this process"),
+        ("score", "Score case directories filled by such agents, like a backtest"),
+    ]:
+        sub = backtest_commands.add_parser(name, help=text)
+        sub.add_argument("--dataset", required=True, help="Dataset .jsonl")
+        sub.add_argument("--source", required=True, help="Full clone of the dataset's repository")
+        sub.add_argument("--eval-dir", required=True, help="One directory per case goes here")
+        sub.add_argument("--issues", help="Comma-separated issue numbers (default: all)")
+        sub.add_argument("--limit", type=int, help="At most this many cases")
+        if name == "score":
+            sub.add_argument("--out", required=True, help="Results .jsonl (appended)")
+    review = backtest_commands.add_parser("review-prompt", help="Print a case's reviewer task")
+    review.add_argument("--case-dir", required=True)
+    reporter = backtest_commands.add_parser("report-prompt", help="Print a case's reporter task")
+    reporter.add_argument("--case-dir", required=True)
+    status = backtest_commands.add_parser("status", help="Progress of each case directory")
+    status.add_argument("--eval-dir", required=True)
     report = backtest_commands.add_parser("report", help="Summarise a results file as Markdown")
     report.add_argument("--results", required=True, help="Results .jsonl")
     report.add_argument("--title", default="Backtest results")
     report.add_argument("--out", help="Write Markdown here instead of printing it")
+
+    tool = commands.add_parser("tool", help="Run one agent tool for a prepared case directory")
+    tool.add_argument("name", choices=["find_code", "search_code", "read_file", "run_reproduction"])
+    tool.add_argument("--case-dir", required=True, help="From `backtest prepare`")
+    tool.add_argument("--args", default="{}", help="Tool arguments as JSON (repo_dir is filled in)")
+    tool.add_argument("--test-file", help="run_reproduction: read test_code from this file")
 
     demo = commands.add_parser("demo", help="Run the agents on filed issues with reference fixes")
     demo_commands = demo.add_subparsers(dest="demo_command", required=True)
@@ -125,16 +148,6 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8080)
 
-    retrieval = commands.add_parser("retrieval", help="Code retrieval")
-    retrieval_commands = retrieval.add_subparsers(dest="retrieval_command", required=True)
-    bench = retrieval_commands.add_parser(
-        "benchmark", help="Keyword vs semantic vs hybrid search against real fixes (embeds code)"
-    )
-    bench.add_argument("--dataset", required=True, help="Dataset .jsonl")
-    bench.add_argument("--source", required=True, help="Full clone of the dataset's repository")
-    bench.add_argument("--out", required=True, help="Rows .jsonl (appended; reruns resume)")
-    bench.add_argument("--report", help="Also write the Markdown summary here")
-    bench.add_argument("--since", default="", help="Only cases fixed on or after this date")
     return parser
 
 
@@ -171,8 +184,25 @@ def main(argv: list[str] | None = None) -> None:
             _shadow_report(args.results, args.title, args.out)
     elif args.command == "trace":
         _trace_report(args.trace, args.title, args.out)
-    elif args.command == "retrieval":
-        _retrieval_benchmark(args.dataset, args.source, args.out, args.report, args.since)
+    elif args.command == "tool":
+        _tool(args.name, args.case_dir, args.args, args.test_file)
+    elif args.backtest_command in ("prepare", "score"):
+        _agent_eval(args)
+    elif args.backtest_command == "report-prompt":
+        from .backtest.agent_eval import report_prompt
+
+        print(report_prompt(args.case_dir))
+    elif args.backtest_command == "review-prompt":
+        from .backtest.agent_eval import review_prompt
+
+        print(review_prompt(args.case_dir))
+    elif args.backtest_command == "status":
+        import json
+
+        from .backtest.agent_eval import status
+
+        for row in status(args.eval_dir):
+            print(json.dumps(row))
     elif args.backtest_command == "run":
         _backtest_run(args.dataset, args.source, args.out, args.issues, args.limit, args.trace)
     else:
@@ -180,15 +210,65 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _reproduce(repo: str, number: int, checkout: str, dry_run: bool) -> None:
-    from .agents import build_agents
+    from pathlib import Path
 
-    root = build_agents()
-    print(f"Coordinator '{root.name}' -> {[a.name for a in root.sub_agents]}")
-    if not dry_run:
-        prompt = (
-            f"Reproduce GitHub issue {repo}#{number}. The repository is checked out at {checkout}."
-        )
-        asyncio.run(_run(root, prompt))
+    from .backtest.runner import issue_prompt, run_prompt_team
+    from .config import get_settings
+    from .tools.github import fetch_issue
+
+    settings = get_settings()
+    team = {
+        "triager": settings.triager_model,
+        "reproducer": settings.reproducer_model,
+        "reviewer": settings.reviewer_model,
+        "reporter": settings.reporter_model,
+    }
+    print("Agent team: " + ", ".join(f"{role} ({model})" for role, model in team.items()))
+    if dry_run:
+        return
+    issue = fetch_issue(repo, number)
+    prompt = issue_prompt(f"{repo}#{number}", issue["title"], issue["body"], Path(checkout))
+    run = run_prompt_team(prompt, settings)
+    print(run.final_text or "(no report)")
+    stopped = f", stopped: {run.stopped}" if run.stopped else ""
+    print(
+        f"\n[{run.llm_calls} model calls, {run.prompt_tokens + run.output_tokens} tokens, "
+        f"about ${run.cost_usd or 0:.3f}{stopped}]",
+        file=sys.stderr,
+    )
+
+
+def _tool(name: str, case_dir: str, args_json: str, test_file: str | None) -> None:
+    import json
+    from pathlib import Path
+
+    from .backtest.agent_eval import run_tool
+
+    args = json.loads(args_json)
+    if not isinstance(args, dict):
+        raise SystemExit("--args must be a JSON object")
+    if test_file:
+        args["test_code"] = Path(test_file).read_text(encoding="utf-8")
+    print(json.dumps(run_tool(case_dir, name, args), indent=1, ensure_ascii=False))
+
+
+def _agent_eval(args: argparse.Namespace) -> None:
+    from .backtest import agent_eval
+    from .backtest.dataset import read_jsonl
+    from .config import get_settings
+
+    cases = read_jsonl(args.dataset)
+    if args.issues:
+        wanted = {int(n) for n in args.issues.split(",")}
+        cases = [c for c in cases if c.issue_number in wanted]
+    cases = cases[: args.limit] if args.limit else cases
+    settings = get_settings()
+    if args.backtest_command == "prepare":
+        for row in agent_eval.prepare(cases, args.source, args.eval_dir, settings.workspace_root):
+            state = "setup_error" if "setup_error" in row else "ready"
+            print(f"{row['case_id']}: {state} {row['case_dir']}")
+    else:
+        agent_eval.score(cases, args.source, args.eval_dir, args.out, settings)
 
 
 def _dataset_build(repo: str, checkout: str, since: str, out: str) -> None:
@@ -236,7 +316,7 @@ def _demo_run(repo: str, issues_file: str, fix: str, out: str, only: str | None)
 
     from .backtest.checkout import prepare_live_checkout
     from .backtest.demo import parse_issues, run_demo
-    from .backtest.runner import run_prompt_adk
+    from .backtest.runner import run_prompt_team
     from .config import get_settings
 
     settings = get_settings()
@@ -248,7 +328,7 @@ def _demo_run(repo: str, issues_file: str, fix: str, out: str, only: str | None)
     def prepare(name: str, number: int) -> Path:
         return prepare_live_checkout(name, number, settings.workspace_root)
 
-    results = run_demo(repo, issues, Path(fix), Path(out), prepare, run_prompt_adk, settings)
+    results = run_demo(repo, issues, Path(fix), Path(out), prepare, run_prompt_team, settings)
     for r in results:
         print(
             f"#{r.issue}: {r.verdict} fail_to_pass={r.fail_to_pass} calls={r.llm_calls} "
@@ -322,7 +402,7 @@ def _shadow_run(
     from pathlib import Path
 
     from .backtest.checkout import prepare_live_checkout
-    from .backtest.runner import run_prompt_adk
+    from .backtest.runner import run_prompt_team
     from .config import get_settings
     from .shadow.run import done_issues, load_results, run_shadow
     from .shadow.select import load_config, select_issues
@@ -360,7 +440,7 @@ def _shadow_run(
         return prepare_live_checkout(name, number, settings.workspace_root)
 
     results_path.parent.mkdir(parents=True, exist_ok=True)
-    for r in run_shadow(candidates, results_path, prepare, run_prompt_adk, settings):
+    for r in run_shadow(candidates, results_path, prepare, run_prompt_team, settings):
         print(
             f"{r.repo}#{r.issue}: {r.classification} {r.verdict} calls={r.llm_calls} "
             f"tokens={r.tokens} {r.latency_s}s stopped={r.stopped} error={r.error}"
@@ -400,7 +480,7 @@ def _serve(host: str, port: int) -> None:
     import uvicorn
 
     from .backtest.checkout import prepare_live_checkout
-    from .backtest.runner import run_prompt_adk
+    from .backtest.runner import run_prompt_team
     from .config import get_settings
     from .service.app import create_app
     from .service.drafts import FileDraftStore
@@ -416,7 +496,7 @@ def _serve(host: str, port: int) -> None:
         github=GitHubApp(s.github_app_id, s.github_app_private_key.get_secret_value()),
         fetch=fetch_issue,
         prepare=lambda repo, n: prepare_live_checkout(repo, n, s.workspace_root),
-        run=run_prompt_adk,
+        run=run_prompt_team,
         settings=s,
     )
     worker = WorkerQueue(lambda action: handle(action, deps))
@@ -465,69 +545,7 @@ def _trace_report(trace_path: str, title: str, out: str | None) -> None:
         print(markdown, end="")
 
 
-def _retrieval_benchmark(
-    dataset: str, source: str, out: str, report: str | None, since: str
-) -> None:
-    import json
-    from pathlib import Path
-
-    from .backtest.dataset import read_jsonl
-    from .config import get_settings
-    from .retrieval import benchmark
-    from .retrieval.embedding import CachedEmbedder, GeminiEmbedder
-
-    settings = get_settings()
-    embedder = CachedEmbedder(
-        GeminiEmbedder(
-            settings.embedding_model,
-            settings.embedding_dims,
-            requests_per_minute=settings.embedding_requests_per_minute,
-        ),
-        settings.embedding_cache_dir,
-    )
-    out_path = Path(out)
-    done = {json.loads(line)["case_id"] for line in _nonempty_lines(out_path)}
-    snapshots = Path(settings.workspace_root) / "_snapshots"
-    # Newest first: recent versions share most code with each other, so the embedding cache
-    # covers more of each case and a daily quota goes further.
-    cases = sorted(read_jsonl(dataset), key=lambda c: c.committed_at, reverse=True)
-    for case in cases:
-        if case.committed_at < since or case.case_id in done:
-            continue
-        row = benchmark.evaluate_case(
-            case, benchmark.snapshot(source, case.base_commit, snapshots), embedder
-        )
-        if row is None:
-            print(f"{case.case_id}: no changed file exists at the buggy commit, skipped")
-            continue
-        with out_path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row) + "\n")
-        ranks = {m: row[m]["first_relevant_rank"] for m in ("keyword", "semantic", "hybrid")}
-        print(f"{case.case_id}: first relevant file rank {ranks} (cache hits {embedder.hits})")
-    rows = [json.loads(line) for line in _nonempty_lines(out_path)]
-    if report and rows:
-        title = f"Retrieval benchmark: {Path(dataset).stem}"
-        Path(report).write_text(
-            benchmark.render_markdown(rows, title, embedder.name), encoding="utf-8"
-        )
-        print(f"wrote {report}")
-
-
 def _nonempty_lines(path: "Path") -> list[str]:
     if not path.exists():
         return []
     return [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-
-
-async def _run(root: "BaseAgent", prompt: str) -> None:
-    from google.adk.runners import InMemoryRunner
-    from google.genai import types
-
-    runner = InMemoryRunner(agent=root, app_name="issue-to-repro")
-    session = await runner.session_service.create_session(app_name="issue-to-repro", user_id="cli")
-    message = types.Content(role="user", parts=[types.Part(text=prompt)])
-    async for event in runner.run_async(user_id="cli", session_id=session.id, new_message=message):
-        if event.content and event.content.parts:
-            text = "".join(part.text or "" for part in event.content.parts)
-            if text.strip():
-                print(f"[{event.author}] {text}")

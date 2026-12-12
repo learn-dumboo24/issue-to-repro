@@ -6,51 +6,72 @@
 **Turns GitHub bug reports into verified failing tests, so maintainers stop spending their
 time reproducing issues.**
 
-A new issue comes in. A team of Gemini agents reads it, finds the relevant code, decides
-whether it is a reproducible bug, and writes the smallest test that fails because of it. That
-test is run several times in a sandbox and accepted only if it fails *for the reported reason*
-on every run. The maintainer gets a ready-to-commit failing test and approves anything before
-it is posted.
+A new issue comes in. A team of Claude agents reads it, finds the relevant code, decides whether
+it is a reproducible bug, and writes the smallest test that fails because of it. The test runs
+several times in a sandbox, and a second agent with a fresh context checks it against the issue.
+The maintainer gets either a ready-to-commit failing test, or a report that names the code
+involved, what was tried and what is missing to reproduce it. A maintainer approves anything
+before it is posted.
 
-When the bug is later fixed, issue + failing test + fix form a verified fail-to-pass benchmark
-task, so the project doubles as a generator of real-world evals for coding agents.
+**On 106 fixed issues from 9 Python projects, with every agent on Claude Opus 5.5: 70 of 72
+claimed tests are confirmed by the maintainers' real fix (97%), 70 of 106 issues end with a
+verified test (66%), and all 106 checkouts ran with no setup.**
+[Results and what went wrong](results/team-opus/README.md) ·
+[Product bars and roadmap](docs/PRODUCT.md)
 
-## Architecture
+## The agent team
 
 ```
-coordinator (ADK SequentialAgent: fixed order)
-├── retriever   reads the issue, searches the code      tools: fetch_issue, search_code
-├── classifier  bug / question / feature / duplicate / needs-info
-├── repro_loop  (ADK LoopAgent: self-reflection)
-│   ├── reproducer  writes + runs a failing test        tools: run_reproduction, exit_loop
-│   └── verifier    accepts only genuine reproductions  tool: exit_loop
-└── reporter    short report for the maintainer
+triager      reads the issue, finds the code, labels it   tools: search_code, read_file
+   │         bug / question / feature / duplicate / needs-info
+   ▼ (bugs only)
+reproducer   writes the smallest failing test, runs it    tools: search_code, read_file, run_reproduction
+   ▲ │
+   │ ▼
+reviewer     fresh context; can reject a verified test    tools: read_file
+   │         (rejection goes back to the reproducer)
+   ▼
+reporter     fills a structured report                    tool: submit_report
 ```
 
-| Piece | Google stack |
-|---|---|
-| Multi-agent pipeline with hierarchical delegation and a self-reflection loop | Agent Development Kit (ADK) + Gemini |
-| Retrieval over code, docs, closed issues, commits | keyword baseline now → Vertex AI embeddings + vector search |
-| Sandboxed test runs | Docker: no network, non-root, read-only (`SANDBOX=docker`) → Cloud Run jobs |
-| GitHub webhook service | Cloud Run |
-| Tracing and LLM metrics (cost per verified fix, latency, tokens per agent) | ADK OpenTelemetry → JSON-lines spans + dashboard now; Cloud Trace on Cloud Run |
+| Agent | Default model | Why |
+|---|---|---|
+| Triager | Claude Haiku 5.5, low effort | Reading and labelling; cheap and quick |
+| Reproducer | Claude Opus 5.5, high effort | The hard part: a minimal test that fails for the reported reason |
+| Reviewer | Claude Opus 5.5, high effort | Catches tests that assert invented behaviour, mock internals or pin output the issue never stated |
+| Reporter | Claude Haiku 5.5, low effort | Fills fields; the comment itself is rendered in code |
+
+The order is fixed in code (`team.py`), not chosen by a model. **The verdict never comes from a
+model**: the sandbox decides whether a test reproduces, the reviewer can reject a test the sandbox
+verified but never accept one it did not, and the comment's heading and test come from those facts,
+so the reporter cannot upgrade an outcome.
 
 **How a reproduction is verified** (`src/issue_to_repro/tools/sandbox.py`): the test runs
-`REPRO_RUNS` times (default 3). Import errors, missing fixtures, collection errors and
-"no tests" count as an *invalid* test, not a reproduction. Mixed pass/fail results count as
-*flaky*. Only a test that fails on every run is *reproduced*, and the verifier agent then checks
-that it fails for the reason the issue describes.
+`REPRO_RUNS` times (default 3). Import errors, missing fixtures, collection errors and "no tests"
+count as an *invalid* test, not a reproduction. Mixed pass/fail results count as *flaky*. Only a
+test that fails on every run is *reproduced*.
 
 ## Quick start
 
 ```bash
 uv sync
-uv run pytest               # never calls Gemini or the network
+uv run pytest               # never calls a model or the network
 uv run issue-to-repro reproduce owner/name#123 --checkout workspace/name --dry-run
 ```
 
-To run the agents for real, set Gemini credentials (see `.env.example`), clone the target repo
-under `workspace/`, and drop `--dry-run`. `uv run adk web src` opens the ADK dev UI.
+To run the agents for real, set `ANTHROPIC_API_KEY` (see `.env.example`), clone the target repo
+under `workspace/`, and drop `--dry-run`. Each agent's model and effort can be changed with
+`TRIAGER_MODEL`, `REPRODUCER_MODEL`, `REVIEWER_MODEL`, `REPORTER_MODEL` and the matching
+`*_EFFORT` settings.
+
+## Zero setup
+
+The target repository needs no config. For each checkout the tool picks a Python version that fits
+the commit's date, installs the project and its test dependencies with uv (Poetry, Hatch, PDM,
+setuptools and flit backends; extras and dependency groups from `pyproject.toml`, `setup.cfg`,
+`tox.ini` and requirements files), pins dependencies to releases from before the
+commit, and repairs the usual breakage of old commits on new tools. On the backtest, all 106
+checkouts built and ran a test.
 
 ## Sandbox
 
@@ -69,23 +90,21 @@ Nothing is installed inside the container. The checkout's virtualenv is built be
 network access, by trusted code) on uv's standalone Python, and both are mounted read-only at the
 same paths. CI checks the isolation with real containers (`uv run pytest -m docker`).
 
-```bash
-SANDBOX=docker uv run issue-to-repro backtest run ...   # needs Docker
-```
+Issue text is untrusted input: every agent is told to treat it as data, and no tool runs commands
+taken from it.
 
 ## Backtesting
 
-How well does it work? The backtest replays bugs that were already fixed and checks the
-agents' tests against the real fix:
+The backtest replays bugs that were already fixed and checks the agents' tests against the real
+fix:
 
 1. **Dataset** (`datasets/`): `issue-to-repro dataset build` mines commits that close exactly one
-   issue and change both source and tests, and freezes each issue's title and body (comments
-   are left out because they often reveal the fix). CI builds datasets from `datasets/sources.json`.
+   issue and change both source and tests, and freezes each issue's title and body (comments are
+   left out because they often reveal the fix). CI builds datasets from `datasets/sources.json`.
 2. **Run**: for each case, a git worktree at the buggy commit gets its own virtualenv; the agents
-   see only the frozen issue text and the checkout.
+   see only the frozen issue text and the checkout, with the git history hidden.
 3. **Score**: a case is a *verified reproduction* only if the agents' test fails on the buggy
-   commit **and passes once the real fix is applied**. The verdict comes from the sandbox, never
-   from model text.
+   commit **and passes once the real fix is applied**.
 
 ```bash
 git clone --filter=blob:none https://github.com/pallets/click workspace/_sources/click
@@ -96,145 +115,85 @@ uv run issue-to-repro backtest report --results results/click.jsonl --title "Cli
 
 Runs are capped per case (`BACKTEST_MAX_LLM_CALLS`, `BACKTEST_MAX_TOKENS`) and per run
 (`BACKTEST_MAX_USD`, an upper-bound estimate from published prices), append to the results file,
-and resume where they stopped.
+and resume where they stopped. The report counts verified reproductions with a confidence interval,
+and how many reports for issues with no test claimed name the code and what is missing.
+
+The same cases can also be run by agents that call the tools through the CLI:
+`backtest prepare` sets up each case, `tool` runs one agent tool against a case directory, and
+`backtest score` scores what the agents left there.
+
+### Results
+
+| Run | Issues | Claimed | Confirmed by the real fix | Verified of all issues |
+|---|---|---|---|---|
+| Opus 5.5 team, current rules ([details](results/team-opus/README.md)) | 106 (9 repos) | 72 | 70 (97%) | 66% |
+| Opus 5.5 team, first rules | 106 (9 repos) | 66 | 64 (97%) | 60% |
+
+Earlier versions of the project ran a different pipeline on Gemini models; those results stay in
+[`results/`](results/) and the [CHANGELOG](CHANGELOG.md).
 
 ### Tracing and dashboard
 
-`backtest run --trace spans.jsonl` records OpenTelemetry spans (ADK's agent, model and tool spans
-plus each case's prepare / agents / fix-check stages). `trace report --trace spans.jsonl` breaks
-them down per agent and per stage. **[Dashboard](https://learn-dumboo24.github.io/issue-to-repro/)** (all runs side by side):
+`backtest run --trace spans.jsonl` records OpenTelemetry spans (each case's prepare, agents and
+fix-check stages). `trace report --trace spans.jsonl` breaks them down per stage.
+`issue-to-repro dashboard` renders runs side by side as HTML
+([published dashboard](https://learn-dumboo24.github.io/issue-to-repro/)).
 
-```bash
-uv run issue-to-repro dashboard \
-  --run "Gemini 3.1 Flash-Lite=results/click-flash-lite-budget.jsonl" \
-  --run "Claude Haiku 5.5=results/click-haiku.jsonl" \
-  --run "Claude Haiku 5.5 + semantic search=results/click-haiku-semantic.jsonl" \
-  --retrieval results/retrieval-click.jsonl \
-  --trace results/traces/click-3362-flash-lite.jsonl --out docs/index.html
-```
-
-To host it, enable GitHub Pages for the `docs/` folder on `main` (Settings → Pages).
-
-### Models and retrieval
-
-| Setting | Values |
-|---|---|
-| `MODEL_PROVIDER` | `gemini` (default) or `anthropic` (Claude via ADK's `AnthropicLlm`; needs `ANTHROPIC_API_KEY`) |
-| `COORDINATOR_MODEL`, `WORKER_MODEL` | e.g. `gemini-3.8-flash`, `claude-haiku-5-5`, `claude-sonnet-5-5` |
-| `RETRIEVAL` | `keyword` (default) or `semantic`: adds hybrid BM25 + Gemini-embedding code search |
-
-### Results so far (12 Click cases)
-
-| Model | Verified | Tokens / case | p50 latency | Cost |
-|---|---|---|---|---|
-| Gemini 3.1 Flash-Lite | 8 / 12 | 109k | 53s | free tier |
-| Claude Haiku 5.5 | **9 / 12** | 72k | 29s | ≤ $0.11 total |
-
-In both runs every reproduction the sandbox claimed was confirmed by the real fix: 9 of 9 for
-Haiku and 8 of 8 for Flash-Lite. With so few claims that is a 95% confidence interval of about
-70–100%, not proof of 100%. Other runs did make false claims (8 of 9 confirmed in an earlier
-Flash-Lite run, 10 of 11 with semantic search, 2 of 3 in a short Docker run), and the fix check
-rejected them, so every result reported as *verified* has passed it. One case (#3403) is not
-reproducible as filed (`datasets/README.md`); on the 9 reproducible bug reports, Haiku verified
-9 and Flash-Lite 8.
-
-**Retrieval** (31 Click issues): semantic search puts the file the real fix changed first for
-87% of issues, keyword search for 52%. End to end, it did not measurably change reproductions on
-Click ([`results/click-haiku-semantic.md`](results/click-haiku-semantic.md)). Details in
-[`results/`](results/).
-
-### End-to-end demo
-
-[learn-dumboo24/issue-to-repro-demo](https://github.com/learn-dumboo24/issue-to-repro-demo) is a
-small expense-splitting package with four planted bugs and one feature request, each filed as a
-GitHub issue. `demo run` gives the agents each issue's frozen text (`demo/issues.md`) and checks
-every reproduction against reference fixes (`demo/fix/`): a test counts only if it fails on the
-shipped code and passes once the fix is copied in.
-
-```bash
-uv run issue-to-repro demo run --repo learn-dumboo24/issue-to-repro-demo \
-  --issues demo/issues.md --fix demo/fix --out results/demo-flash-lite.jsonl
-uv run issue-to-repro demo report --repo learn-dumboo24/issue-to-repro-demo \
-  --results results/demo-flash-lite.jsonl
-```
-
-On Gemini 3.1 Flash-Lite (free tier) all four bugs were verified and the feature request was
-classified as such, with no test written: 6–9 model calls and 11k–25k tokens per issue
-([`results/demo-flash-lite.md`](results/demo-flash-lite.md)).
-
-### Benchmark tasks
+## Benchmark tasks
 
 Every verified reproduction is also a reusable eval task: the issue as filed, the buggy commit, a
 test that fails there, and the maintainers' fix that makes it pass. `bench export` writes them;
 `bench verify` re-proves each one from scratch, with no model, and CI does the same in the Docker
-sandbox. [`bench/click.jsonl`](bench/click.jsonl) has **10 tasks from Click, all re-verified**;
-the [datasheet](bench/README.md) covers the fields, how to evaluate a fixing agent, and the
+sandbox. [`bench/click.jsonl`](bench/click.jsonl) has 10 tasks from Click, all re-verified; the
+[datasheet](bench/README.md) covers the fields, how to evaluate a fixing agent, and the
 limitations.
 
-### Shadow mode
+## Shadow mode and the GitHub App
 
-`shadow run` tries the agents on recent open bug reports of real projects (Click, Jinja, attrs,
-Typer) and keeps the results for review; **nothing is posted**. A manually started workflow runs
-it on GitHub Actions in the Docker sandbox and pushes the results to a review branch. A person
-checks each reproduction before offering it to the maintainers. Selection rules, the review
-checklist and the safety design are in [`shadow/README.md`](shadow/README.md).
-
-**First run (5 claimed reproductions on Click, Jinja and attrs): 1 correct as written, 2 half
-right, 1 invalid, 1 premature; none shared.** Without a fix to check against, the sandbox accepted
-tests with wrong or extra assertions. The [review](results/shadow/review-44817467356.md) led to
-two changes: a test file counts only if every test in it fails, and the agents keep the
-reporter's code layout and assert only behaviour the issue states as expected.
-
-**Second run, same 6 issues, after those changes: 3 of 5 correct as written** (was 1); the two
-mistakes the changes targeted were gone, and the two that remained were instructions the model did
-not follow ([review](results/shadow/review-44820404301.md)). One run each on 5 issues, so a
-signal rather than a measurement.
+`shadow run` tries the agents on recent open bug reports of real projects and keeps the results
+for review; **nothing is posted**. Targets are Click, Jinja, Flask, attrs, Typer and
+more-itertools. A person checks each reproduction before it is offered to the maintainers
+([`shadow/README.md`](shadow/README.md)). Three shadow runs on the earlier pipeline gave 12 claimed
+reproductions, reviewed in [`results/shadow/`](results/shadow/); their lessons (no test for bugs the
+sandbox cannot reproduce, no tests of internals, keep the reporter's code layout) are rules in the
+current agents. The next shadow run is on the Claude team. `serve` runs a webhook service for a
+comment-only GitHub App: it drafts a comment and posts it only after a maintainer adds the
+approval label.
 
 ## Scope and limitations
 
-- **Python projects tested with pytest** whose test dependencies the installer understands. Bugs
-  that need services, networks, GUIs or a particular operating system are out of reach of the
-  sandbox; they end as `setup_error`, `invalid` or `not_reproduced`.
-- **Small evaluation so far:** 12 backtest cases from one repository and two shadow runs of 5
-  claims each. Treat the percentages as indications, with the intervals shown.
-- **Contamination:** Click's fixed issues are public, so models may have seen them. The task is to
-  write a failing test, not the fix, which lowers but does not remove the risk. Shadow mode uses
-  open issues, which no model can have seen fixed.
+- **Python projects tested with pytest.** Bugs that need services, networks, GUIs or a particular
+  operating system are out of reach of the sandbox; they end as `setup_error`, `invalid` or
+  `not_reproduced`.
+- **The trust number is checked against real fixes, not yet by people.** A test that the fix makes
+  pass can still assert more than it should; human review of a sample is the next check.
+- **The triage rules were adjusted on the same backtest issues**, so the reach gain from the
+  current rules is an upper bound until it holds on new issues.
+- **Contamination:** fixed issues are public, so models may have seen them. The task is to write a
+  failing test, not the fix, which lowers but does not remove the risk. Shadow mode uses open
+  issues, which no model can have seen fixed.
 
 ## How this compares
 
 Writing a reproduction test from an issue is an active research area, with benchmarks such as
-SWT-Bench and TDD-Bench Verified, and general coding agents (GitHub Copilot's coding agent, Devin,
-SWE-agent) write tests while fixing issues. The results above are not comparable to published
-benchmark scores; that would need a run on their task sets. What this project focuses on is what
-surrounds the model:
+SWT-Bench and TDD-Bench Verified, and general coding agents write tests while fixing issues. The
+results above are not comparable to published benchmark scores; that would need a run on their
+task sets. This project focuses on what surrounds the model:
 
-- **Nothing unverified is claimed.** The verdict comes from the sandbox, never from model text; a
-  backtest result counts only if the real fix makes the test pass, and the report shows the
-  confidence interval.
+- **Nothing unverified is claimed.** The verdict comes from the sandbox; a backtest result counts
+  only if the real fix makes the test pass, and the report shows the confidence interval.
+- **Useful when it fails.** A non-reproduction names the code, what was tried and what is missing,
+  with at most three questions for the reporter, each tied to a possible cause.
 - **Built for untrusted input:** issue text is treated as data, tests run in a locked-down
   container, and live issues are refused outside it.
 - **A maintainer approves every comment**, and shadow mode posts nothing.
-- **It measures itself:** backtests against real fixes, cost and latency per case, tracing, and
-  shadow runs on open issues with a written review.
-- **Every verified result is also an eval task** ([benchmark](bench/README.md)), re-proved
-  without a model in CI.
 
-## Roadmap
+## Development
 
-Built in phases; each phase lands as one pull request and a tagged release
-(see [CHANGELOG.md](CHANGELOG.md)).
-
-| Phase | Scope | Status |
-|---|---|---|
-| 1. Foundation | Agents, verified reproduction runner, CI, typing, coverage gate | ✅ v0.1.0 |
-| 2. Backtest harness | Replay fixed bugs; score against the real fix. **8/10 Click bugs verified** | ✅ v0.2.0 |
-| 3. Sandbox | Reproductions in a locked-down container; isolation tested in CI | ✅ v0.3.0 |
-| 4. Retrieval | Gemini-embedding code search; right file first 87% vs 52% for keyword search | ✅ v0.4.0 |
-| 5. Observability | OpenTelemetry spans, per-agent cost/latency breakdown, [dashboard](https://learn-dumboo24.github.io/issue-to-repro/) | ✅ v0.5.0 |
-| 6. Production | Webhook service, comment-only GitHub App with maintainer approval, [end-to-end demo](#end-to-end-demo) (4/4 planted bugs verified); next: Cloud Run, Cloud Trace export | 🚧 Part 1 merged |
-| 7. Real users | [Shadow mode](shadow/README.md) on open issues of Click, Jinja, attrs and Typer; review, then offer tests to maintainers; public write-up | 🚧 In progress |
-| 8. Benchmarks | Verified fail-to-pass agent tasks from fixed issues: [10 Click tasks](bench/README.md), re-proved in the Docker sandbox in CI | ✅ Merged |
+`.claude/agents/` holds the dev team used to build this: a **researcher** that reads public
+discussion of the problem and writes notes in [`docs/research/`](docs/research/), an
+**implementer** that reads the current state and assigns the next work to the right agent, and
+four code reviewers. Gates before every commit are in [`CLAUDE.md`](CLAUDE.md).
 
 Public repositories only.
 

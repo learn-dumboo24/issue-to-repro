@@ -1,50 +1,25 @@
 import pytest
 from test_runner import FIXED_BEHAVIOUR, agent_writing
 
-from issue_to_repro.agents import build_agents, make_model
 from issue_to_repro.backtest.pricing import PRICES, cost_usd, price_of, worst_case_cost
 from issue_to_repro.backtest.runner import AgentRun, run_backtest
 from issue_to_repro.config import Settings
 
 CLAUDE = {
-    "model_provider": "anthropic",
-    "anthropic_api_key": "test-key",
-    "coordinator_model": "claude-sonnet-5-5",
-    "worker_model": "claude-haiku-5-5",
+    "triager_model": "claude-haiku-5-5",
+    "reproducer_model": "claude-sonnet-5-5",
+    "reviewer_model": "claude-sonnet-5-5",
+    "reporter_model": "claude-haiku-5-5",
 }
-
-
-def test_claude_models_use_an_explicit_base_url_and_key(monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://sandbox-proxy.invalid")
-    model = make_model("claude-haiku-5-5", Settings(**CLAUDE))
-    assert type(model).__name__ == "AnthropicLlm"
-    assert model.model == "claude-haiku-5-5" and model.max_tokens == 16_000
-    assert str(model.client.base_url).rstrip("/") == "https://api.anthropic.com"
-    assert model.client.api_key == "test-key"
-
-
-def test_build_agents_on_anthropic_uses_claude_everywhere():
-    root = build_agents(Settings(**CLAUDE))
-    retriever, _, loop, reporter = root.sub_agents
-    assert retriever.model.model == "claude-haiku-5-5"
-    assert (
-        loop.sub_agents[1].model.model == "claude-sonnet-5-5"
-    )  # verifier uses the coordinator model
-    assert reporter.model.model == "claude-sonnet-5-5"
-
-
-def test_anthropic_provider_needs_a_key():
-    with pytest.raises(ValueError, match="ANTHROPIC_API_KEY"):
-        make_model("claude-haiku-5-5", Settings(model_provider="anthropic"))
 
 
 def test_cost_and_worst_case():
     assert cost_usd("claude-sonnet-5-5", 100_000, 4_000) == pytest.approx(0.24)
     assert price_of("claude-haiku-5-5") == PRICES["claude-haiku-5-5"]
     with pytest.raises(ValueError, match="no price known"):
-        price_of("gemini-3.8-flash")
+        price_of("claude-future-9")
     settings = Settings(**CLAUDE, backtest_max_tokens=150_000, anthropic_max_tokens=10_000)
-    # Pricier model's rates: 150k input at $2/M + 10k output at $10/M.
+    # Priciest team model's rates: 150k input at $2/M + 10k output at $10/M.
     assert worst_case_cost(settings) == pytest.approx(0.30 + 0.10)
 
 
@@ -60,6 +35,7 @@ def spending(prompt_tokens: int):
     def run_agents(case, checkout, settings) -> AgentRun:
         run = write(case, checkout, settings)
         run.prompt_tokens, run.output_tokens = prompt_tokens, 0
+        run.cost_usd = cost_usd(CLAUDE["reproducer_model"], prompt_tokens, 0)
         return run
 
     return run_agents
@@ -85,11 +61,16 @@ def test_spend_cap_allows_cases_that_fit(backtest_setup):
 
 def test_spend_cap_refuses_unpriced_models(backtest_setup):
     cases, prepare, out = two_cases(backtest_setup)
+    settings = Settings(reviewer_model="claude-future-9", backtest_max_usd=1.0)
     with pytest.raises(ValueError, match="no price known"):
-        run_backtest(cases, out, prepare, spending(1), Settings(backtest_max_usd=1.0))
+        run_backtest(cases, out, prepare, spending(1), settings)
 
 
-def test_gemini_runs_record_no_cost_estimate(backtest_setup):
+def test_runs_with_unpriced_models_record_no_cost(backtest_setup):
     case, prepare, out = backtest_setup
-    [result] = run_backtest([case], out, prepare, spending(1_000), Settings(), log=lambda m: None)
+
+    def unpriced(case, checkout, settings) -> AgentRun:
+        return AgentRun(cost_unpriced=True)
+
+    [result] = run_backtest([case], out, prepare, unpriced, Settings(), log=lambda m: None)
     assert result.cost_usd is None

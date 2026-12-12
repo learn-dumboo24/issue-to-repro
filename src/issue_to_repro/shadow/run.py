@@ -65,7 +65,7 @@ def run_candidate(
         "title": candidate.title,
         "url": candidate.url,
         "created_at": candidate.created_at,
-        "models": f"{settings.coordinator_model}/{settings.worker_model}",
+        "models": settings.models,
     }
     try:
         checkout = prepare(candidate.repo, candidate.number)

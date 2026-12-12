@@ -1,13 +1,17 @@
 """Prepare a checkout of one backtest case: a git worktree at the buggy commit with its own
 virtualenv, so the target's tests run against the target's code and dependencies."""
 
+import ast
+import configparser
 import os
 import re
 import shutil
 import subprocess
 import tomllib
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from ..config import get_settings
 from .dataset import Case
@@ -16,7 +20,16 @@ PYTHON_VERSION = "3.12"
 REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 TEST_GROUPS = ("tests", "test", "testing")
-REQUIREMENTS_FILES = ("requirements/tests.txt", "requirements/test.txt", "requirements-test.txt")
+REQUIREMENTS_FILES = (
+    "requirements/tests.txt",
+    "requirements/test.txt",
+    "requirements-test.txt",
+    "requirements-tests.txt",
+    "test-requirements.txt",
+    "tests/requirements.txt",
+)
+# Unpinned sources of the same lists (pip-tools); tried first, since old pins can fail to build.
+REQUIREMENTS_IN = ("requirements/tests.in", "requirements/test.in")
 Runner = Callable[[list[str]], None]
 
 
@@ -83,17 +96,54 @@ def prepare_worktree(
     python: str | None = None,
     run: Runner = run_checked,
 ) -> Path:
-    """Create (or recreate) a worktree of `source` at `commit` in `target`, with its own venv."""
+    """Create (or recreate) a worktree of `source` at `commit` in `target`, with its own venv.
+
+    The environment is the one the code had when it was written: a Python released well before
+    the commit, and dependencies as they were on PyPI the day after it. Today's releases of a
+    dependency often break years-old code that was fine at the time.
+    """
+    when = commit_date(source, commit)
     if python is None:
+        version = era_python(when)
         docker = get_settings().sandbox == "docker"
-        python = standalone_python() if docker else PYTHON_VERSION
+        python = standalone_python(version) if docker else version
     target = Path(target).resolve()
     git = ["git", "-C", str(source)]
     if target.exists():
         run([*git, "worktree", "remove", "--force", str(target)])
     run([*git, "worktree", "add", "--detach", "--force", str(target), commit])
-    install_env(target, python, run)
+    install_env(target, python, run, exclude_newer=(when + timedelta(days=1)).date().isoformat())
     return target
+
+
+# CPython feature releases. A version is used for code written at least LAG_DAYS after it came
+# out, so the libraries the code depends on have had time to support it.
+PYTHON_RELEASES = [("3.9", "2020-10-05"), ("3.10", "2021-10-04"), ("3.11", "2022-10-24"),
+                   ("3.12", "2023-10-02"), ("3.13", "2024-10-07")]  # fmt: skip
+LAG_DAYS = 180
+NEWEST_PYTHON = "3.12"
+
+
+def era_python(when: datetime) -> str:
+    """The newest Python (up to NEWEST_PYTHON) released LAG_DAYS or more before `when`."""
+    chosen = PYTHON_RELEASES[0][0]
+    for version, released in PYTHON_RELEASES:
+        cutoff = datetime.fromisoformat(released).replace(tzinfo=UTC) + timedelta(days=LAG_DAYS)
+        if when >= cutoff:
+            chosen = version
+        if version == NEWEST_PYTHON:
+            break
+    return chosen
+
+
+def commit_date(source: str | Path, commit: str) -> datetime:
+    done = subprocess.run(
+        ["git", "-C", str(source), "show", "-s", "--format=%cI", commit],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return datetime.fromisoformat(done.stdout.strip()).astimezone(UTC)
 
 
 def prepare_live_checkout(
@@ -118,40 +168,187 @@ def prepare_live_checkout(
     return target
 
 
-def install_env(target: Path, python: str, run: Runner = run_checked) -> None:
-    """A .venv in `target` with the project (editable) and its test dependencies."""
+def install_env(
+    target: Path, python: str, run: Runner = run_checked, exclude_newer: str | None = None
+) -> None:
+    """A .venv in `target` with the project (editable) and its test dependencies.
+
+    Install plans go from most to least complete (see `install_plans`); the first that installs
+    wins. Old pinned requirement files often fail on a newer Python, while the same packages
+    unpinned install fine.
+    """
     venv_python = target / ".venv" / "bin" / "python"
     run(["uv", "venv", "--quiet", "--python", python, str(target / ".venv")])
-    run(
-        [
-            "uv",
-            "pip",
-            "install",
-            "--quiet",
-            "--python",
-            str(venv_python),
-            "-e",
-            str(target),
-            *requirements_for_tests(target),
-        ]
-    )
+    plans = install_plans(target)
+    if exclude_newer and exclude_newer < PKG_RESOURCES_CUTOFF:
+        # Older pytest and plugins import pkg_resources, which a venv lacks without setuptools.
+        plans = [(extras, [*args, OLD_SETUPTOOLS]) for extras, args in plans]
+    for i, (extras, args) in enumerate(plans):
+        project = f"{target}[{','.join(extras)}]" if extras else str(target)
+        command = ["uv", "pip", "install", "--quiet", "--python", str(venv_python)]
+        if exclude_newer:
+            command += ["--exclude-newer", exclude_newer]
+            # Build backends stay current: old ones cannot do editable installs (PEP 660).
+            for backend in BUILD_BACKENDS:
+                command += ["--exclude-newer-package", f"{backend}={FAR_FUTURE}"]
+        try:
+            run([*command, "-e", project, *args])
+            break
+        except subprocess.CalledProcessError:
+            if i == len(plans) - 1:
+                raise
+    missing = missing_conftest_imports(target)
+    if missing:
+        # The plan that installed left out something the test setup imports: add it by name.
+        run([*command, *(PACKAGE_FOR_MODULE.get(m, m) for m in missing)])
 
 
-def requirements_for_tests(checkout: str | Path) -> list[str]:
-    """`uv pip install` arguments for the project's test dependencies (always includes pytest)."""
+BUILD_BACKENDS = (
+    "setuptools",
+    "setuptools-scm",
+    "wheel",
+    "flit-core",
+    "hatchling",
+    "hatch-vcs",
+    "poetry-core",
+    "pdm-backend",
+)
+FAR_FUTURE = "2100-01-01"
+PKG_RESOURCES_CUTOFF = "2024-01-01"
+OLD_SETUPTOOLS = "setuptools<70"  # still has pkg_resources; new enough for editable installs
+InstallPlan = tuple[list[str], list[str]]  # (extras of the project, other `uv pip install` args)
+
+
+def install_plans(checkout: str | Path) -> list[InstallPlan]:
+    """Ways to install the project's test dependencies, most complete first; pytest always."""
     root = Path(checkout)
-    pyproject = root / "pyproject.toml"
-    if pyproject.is_file():
-        groups = tomllib.loads(pyproject.read_text(encoding="utf-8")).get("dependency-groups", {})
-        for name in TEST_GROUPS:
-            if name in groups:
-                # Plain requirement strings only; {include-group = ...} tables are skipped.
-                deps = [d for d in groups[name] if isinstance(d, str)]
-                return sorted({*deps, "pytest"})
-    for name in REQUIREMENTS_FILES:
+    extras = find_test_extras(root)
+    requirements = find_test_requirements(root)
+    plans: list[InstallPlan] = [(extras, [*requirements, "pytest"])]
+    loose = [r for r in requirements if r != "-r" and not r.startswith(str(root))]
+    for name in REQUIREMENTS_FILES + REQUIREMENTS_IN:
+        if (root / name).is_file() and name.endswith(".txt"):
+            # The same file unpinned: package names only.
+            loose += _requirement_names(root / name)
+    plans.append((extras, sorted({*loose, "pytest"})))
+    plans.append(([], ["pytest"]))
+    unique: list[InstallPlan] = []
+    for plan in plans:
+        if plan not in unique:
+            unique.append(plan)
+    return unique
+
+
+# Import names whose PyPI package has another name.
+PACKAGE_FOR_MODULE = {"yaml": "pyyaml", "dateutil": "python-dateutil", "PIL": "pillow"}
+
+
+def missing_conftest_imports(checkout: Path) -> list[str]:
+    """Top-level modules that the checkout's conftest files import but its venv cannot."""
+    names: set[str] = set()
+    for conftest in (checkout / "conftest.py", checkout / "tests" / "conftest.py"):
+        if not conftest.is_file():
+            continue
+        try:
+            tree = ast.parse(conftest.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                names |= {a.name.split(".")[0] for a in node.names}
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                names.add(node.module.split(".")[0])
+    python = checkout_python(checkout)
+    if not names or python is None:
+        return []
+    probe = (
+        "import importlib.util, sys\n"
+        "print(' '.join(n for n in sys.argv[1:] if importlib.util.find_spec(n) is None))"
+    )
+    # check=False: a failing probe just means nothing is repaired.
+    done = subprocess.run(
+        [str(python), "-c", probe, *sorted(names)],
+        check=False,
+        cwd=checkout,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout.split() if done.returncode == 0 else []
+
+
+def find_test_extras(root: Path) -> list[str]:
+    """Extras of the project that hold its test dependencies."""
+    found: set[str] = set()
+    pyproject = _pyproject(root)
+    optional = pyproject.get("project", {}).get("optional-dependencies", {})
+    found |= {name for name in TEST_GROUPS if name in optional}
+    cfg = configparser.ConfigParser(interpolation=None)
+    for name in ("setup.cfg", "tox.ini"):
         if (root / name).is_file():
-            return ["-r", str(root / name), "pytest"]
-    return ["pytest"]
+            try:
+                cfg.read(root / name, encoding="utf-8")
+            except configparser.Error:
+                continue
+    if cfg.has_section("options.extras_require"):
+        found |= {n for n in TEST_GROUPS if cfg.has_option("options.extras_require", n)}
+    if cfg.has_option("testenv", "extras"):
+        # tox substitutions such as {env:EXTRAS:tests} fall back to their default.
+        raw = re.sub(r"\{env:[^:}]*:?([^}]*)\}", r"\1", cfg.get("testenv", "extras"))
+        found |= {e.strip() for e in re.split(r"[,\s]+", raw) if e.strip()}
+    return sorted(e for e in found if re.fullmatch(r"[A-Za-z0-9_.-]+", e))
+
+
+def find_test_requirements(root: Path) -> list[str]:
+    """Test dependencies declared outside the project's extras."""
+    pyproject = _pyproject(root)
+    groups = pyproject.get("dependency-groups", {})
+    for name in TEST_GROUPS:
+        if name in groups:
+            return sorted(_group(groups, name, set()))
+    poetry = pyproject.get("tool", {}).get("poetry", {})
+    poetry_deps: dict[str, Any] = dict(poetry.get("dev-dependencies", {}))
+    for name, group in poetry.get("group", {}).items():
+        if name in (*TEST_GROUPS, "dev"):
+            poetry_deps.update(group.get("dependencies", {}))
+    if poetry_deps:
+        return sorted(n for n in poetry_deps if n.lower() != "python")
+    for name in REQUIREMENTS_IN + REQUIREMENTS_FILES:
+        if (root / name).is_file():
+            return ["-r", str(root / name)]
+    return []
+
+
+def _group(groups: dict[str, Any], name: str, seen: set[str]) -> set[str]:
+    """A dependency group's requirements, following {include-group = ...} entries."""
+    if name in seen or name not in groups:
+        return set()
+    seen.add(name)
+    deps: set[str] = set()
+    for item in groups[name]:
+        if isinstance(item, str):
+            deps.add(item)
+        elif isinstance(item, dict) and "include-group" in item:
+            deps |= _group(groups, str(item["include-group"]), seen)
+    return deps
+
+
+def _pyproject(root: Path) -> dict[str, Any]:
+    path = root / "pyproject.toml"
+    if not path.is_file():
+        return {}
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError:
+        return {}
+
+
+def _requirement_names(path: Path) -> list[str]:
+    names = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)", line)
+        if match and not line.lstrip().startswith(("-", "#")):
+            names.append(match.group(1))
+    return names
 
 
 def checkout_python(checkout: str | Path) -> Path | None:

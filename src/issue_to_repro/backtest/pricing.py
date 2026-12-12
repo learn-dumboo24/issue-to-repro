@@ -2,8 +2,7 @@
 
 Estimates are upper bounds: every prompt token is priced as uncached input, although cached
 reads cost less. Prices are USD per million tokens, from the providers' published price lists;
-update them when prices change. Gemini models are not listed because their current prices could
-not be verified, so a spend cap cannot be applied to them.
+update them when prices change. A model that is not listed cannot be run under a spend cap.
 """
 
 from dataclasses import dataclass
@@ -38,13 +37,22 @@ def cost_usd(model: str, prompt_tokens: int, output_tokens: int) -> float:
     return (prompt_tokens * price.input_per_mtok + output_tokens * price.output_per_mtok) / 1e6
 
 
+def team_models(settings: Settings) -> list[str]:
+    return [
+        settings.triager_model,
+        settings.reproducer_model,
+        settings.reviewer_model,
+        settings.reporter_model,
+    ]
+
+
 def worst_case_cost(settings: Settings) -> float:
-    """Most one case can cost: its whole token budget at the pricier of the two models' rates.
+    """Most one case can cost: its whole token budget at the priciest team model's rates.
 
     The token budget is checked after each model call, so a case can overshoot it by one call's
     output; `anthropic_max_tokens` of output at the output price is added for that.
     """
-    prices = [price_of(settings.coordinator_model), price_of(settings.worker_model)]
+    prices = [price_of(m) for m in team_models(settings)]
     input_rate = max(p.input_per_mtok for p in prices)
     output_rate = max(p.output_per_mtok for p in prices)
     budget = settings.backtest_max_tokens

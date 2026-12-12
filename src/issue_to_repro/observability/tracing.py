@@ -1,4 +1,4 @@
-"""Record OpenTelemetry spans (ADK's own plus the backtest's) as JSON lines.
+"""Record OpenTelemetry spans (the agent team's and the backtest's) as JSON lines.
 
 One line per finished span. Attributes that look like credentials are dropped and long values are
 truncated, so trace files are safe to keep next to results and small enough to commit.

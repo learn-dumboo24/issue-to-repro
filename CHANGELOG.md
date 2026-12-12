@@ -6,7 +6,34 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **The agents are now a fixed team of Claude agents on the Claude Messages API**: triager,
+  reproducer, reviewer (fresh context, can only reject sandbox-verified tests) and reporter. Google
+  ADK, Gemini and the Gemini-embedding search are removed. Each agent has its own model and effort
+  (`TRIAGER_MODEL`, `REPRODUCER_MODEL`, `REVIEWER_MODEL`, `REPORTER_MODEL`, `*_EFFORT`).
+- The reporter fills a structured report (`submit_report`): outcome, headline, code locations,
+  what was tried, what is missing and up to three questions, each tied to a cause. The comment is
+  rendered in code (`report.py`), with its heading and test taken from the pipeline, so a model
+  cannot upgrade an outcome.
+- Triage labels a concrete wrong result as a bug even when it is phrased as a question; support
+  for a new Python or dependency version and changes to a project's own tests are feature requests.
+- The reproducer and reviewer refuse tests that pin whole output the issue does not spell out.
+- Zero-setup environments: Python version by commit date, dependencies pinned to releases before
+  the commit, test extras and dependency groups from several formats, fixes for old commits.
+- The sandbox never counts a pytest crash as a reproduction.
+
 ### Added
+- Backtest on 106 fixed issues from 9 Python projects with every agent on Claude Opus 5.5
+  ([`results/team-opus/`](results/team-opus/README.md)): 70 of 72 claimed tests confirmed by the
+  real fix, 70 of 106 issues verified, 106 of 106 checkouts set up with no config, and every
+  report for an issue with no test claimed names the code and what is missing.
+- `backtest prepare`, `backtest score`, `backtest review-prompt`, `backtest report-prompt` and
+  `tool`: run the cases with agents that call the tools through the CLI.
+- `backtest report` counts useful reports for issues with no test claimed (product bar 4) and
+  leaves token and latency columns blank when they were not recorded.
+- [`docs/PRODUCT.md`](docs/PRODUCT.md): who the tool is for, five quality bars and the roadmap.
+- Dev-team agents in `.claude/agents/`: a researcher (notes in `docs/research/`) and an
+  implementer that assigns the next work to the right agent.
 - `demo run` / `demo report`: run the agents on filed issues whose bugs have reference fixes, and
   check each reproduction fails on the shipped code and passes with the fix. A demo repository,
   [issue-to-repro-demo](https://github.com/learn-dumboo24/issue-to-repro-demo), has four planted
@@ -27,6 +54,8 @@ All notable changes are listed here. The format follows
   Jinja and attrs; 1 correct as written, 2 half right, 1 invalid, 1 premature; none shared.
 - The second shadow run and its review: on the same 6 issues after the changes below, 3 of 5
   claimed reproductions are correct as written (was 1).
+- The third shadow run and its review: 2 new issues, 1 correct and 1 invalid (a Windows-only,
+  intermittent bug the agents could not reproduce, so they tested an invented detail).
 - `shadow run --skip-tried DIR`: skip issues found in earlier results; the workflow passes
   `results/shadow`, where reviewed runs are kept.
 - Backtest report and dashboard: a 95% Wilson interval for precision, since a few claims cannot
@@ -43,6 +72,10 @@ All notable changes are listed here. The format follows
   reports as `question`.
 - README: the precision claim now gives the interval and the runs with false claims that the fix
   check rejected.
+- Agent instructions, from the third review: write no test for bugs the sandbox cannot reproduce
+  (another operating system, hardware, network, or intermittent) and never test how the code is
+  written; the verifier rejects mocked-internals tests.
+- Shadow targets: Flask and more-itertools added.
 - Ruff no longer formats `results/`: code blocks in run outputs must stay as produced.
 
 ## [0.5.0] - Phase 5: Observability

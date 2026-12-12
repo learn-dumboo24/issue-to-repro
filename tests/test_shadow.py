@@ -306,7 +306,7 @@ def test_shadow_cli_runs_selected_issues_and_reports(monkeypatch, checkout, tmp_
 
     monkeypatch.setattr(github, "list_open_issues", list_issues)
     monkeypatch.setattr(checkout_module, "prepare_live_checkout", lambda r, n, root: checkout)
-    monkeypatch.setattr(runner, "run_prompt_adk", canned_run)
+    monkeypatch.setattr(runner, "run_prompt_team", canned_run)
     monkeypatch.setenv("SANDBOX", "docker")
     out = tmp_path / "results" / "shadow.jsonl"
     args = ["shadow", "run", "--config", str(config), "--out", str(out)]
