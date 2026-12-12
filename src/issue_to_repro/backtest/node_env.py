@@ -48,6 +48,10 @@ Runner = Callable[[list[str], dict[str, str], Path], None]
 INSTALL_TIMEOUT_S = 900
 
 
+class UnsupportedProject(ValueError):
+    """The checkout uses a test runner this tool does not drive (such as node:test)."""
+
+
 def run_with_env(command: list[str], env: dict[str, str], cwd: Path | None = None) -> None:
     subprocess.run(
         command,
@@ -262,7 +266,7 @@ def install_node_env(
     (root / NODE_MARKER).write_text(str(node) + "\n", encoding="utf-8")
     fw = project_framework(root)
     if fw is None:
-        raise ValueError(f"{root}: no package.json in the checkout names vitest or jest")
+        raise UnsupportedProject(f"{root}: no package.json in the checkout names vitest or jest")
     package = root if framework(root) else next(p for p in workspace_packages(root) if framework(p))
     framework_entry(package, fw, root)  # raises if the framework did not install
     return node

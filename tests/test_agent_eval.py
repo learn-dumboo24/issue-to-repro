@@ -179,3 +179,18 @@ def test_cli(prepared, monkeypatch, capsys, tmp_path):
     )
     fresh = ["--dataset", str(dataset), "--source", str(repo), "--eval-dir", str(tmp_path / "e2")]
     assert "setup_error" in cli("backtest", "prepare", *fresh)
+
+
+def test_an_unsupported_test_runner_is_a_setup_error(
+    backtest_setup, history, tmp_path, monkeypatch
+):
+    from issue_to_repro.backtest.node_env import UnsupportedProject
+
+    case, _, _ = backtest_setup
+
+    def node_test(source, c, workspace_root):
+        raise UnsupportedProject("no package.json in the checkout names vitest or jest")
+
+    monkeypatch.setattr(agent_eval, "prepare_checkout", node_test)
+    [row] = agent_eval.prepare([case], history[0], tmp_path / "eval", tmp_path / "ws")
+    assert row["setup_error"].startswith("UnsupportedProject: no package.json")

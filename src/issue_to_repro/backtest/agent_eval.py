@@ -24,6 +24,7 @@ from ..config import Settings
 from ..tools import call_tool
 from .checkout import prepare_checkout
 from .dataset import Case
+from .node_env import UnsupportedProject
 from .runner import AgentRun, CaseResult, issue_prompt, run_backtest
 
 HIDDEN_GIT = ".git.eval-hidden"
@@ -54,7 +55,7 @@ def prepare(
         row: dict[str, Any] = {"case_id": case.case_id, "case_dir": str(case_dir.resolve())}
         try:
             checkout = prepare_checkout(source, case, workspace_root)
-        except (subprocess.CalledProcessError, OSError) as exc:
+        except (subprocess.CalledProcessError, OSError, UnsupportedProject) as exc:
             detail = getattr(exc, "stderr", "") or str(exc)
             row["setup_error"] = f"{type(exc).__name__}: {detail}"[:2_000]
         else:
