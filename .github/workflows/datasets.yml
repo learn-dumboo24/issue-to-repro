@@ -2,10 +2,13 @@ name: Build datasets
 
 on:
   workflow_dispatch:
+    inputs:
+      sources:
+        description: "Sources file to build (datasets/sources.json, or datasets/sources-js.json)"
+        default: datasets/sources.json
   push:
     paths:
       - datasets/sources.json
-      - .github/workflows/datasets.yml
 
 permissions:
   contents: write  # commits the built datasets back to the branch
@@ -23,12 +26,14 @@ jobs:
           enable-cache: true
       - name: Install
         run: uv sync --frozen
-      - name: Build each dataset in sources.json
+      - name: Build each dataset in the sources file
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}  # read-only; public issues only
+          SOURCES: ${{ inputs.sources || 'datasets/sources.json' }}
         run: |
+          case "$SOURCES" in datasets/sources.json|datasets/sources-js.json) ;; *) echo "::error::unknown sources file"; exit 1;; esac
           mkdir -p out sources
-          jq -c '.[]' datasets/sources.json | while read -r src; do
+          jq -c '.[]' "$SOURCES" | while read -r src; do
             repo=$(jq -r .repo <<<"$src"); since=$(jq -r .since <<<"$src"); name=$(jq -r .name <<<"$src")
             git clone --quiet --filter=blob:none --no-checkout "https://github.com/$repo.git" "sources/$name"
             uv run issue-to-repro dataset build --repo "$repo" --checkout "sources/$name" \
@@ -47,5 +52,5 @@ jobs:
           if git diff --cached --quiet; then echo "datasets unchanged"; exit 0; fi
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -m "Rebuild backtest datasets from sources.json" -m "Built by run ${{ github.run_id }}."
+              commit -m "Rebuild backtest datasets from $SOURCES" -m "Built by run ${{ github.run_id }}."
           git push origin "HEAD:${GITHUB_REF_NAME}"
