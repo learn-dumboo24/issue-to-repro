@@ -311,3 +311,57 @@ def test_pnpm_workspace_file_and_a_root_that_runs_the_tests(tmp_path):
     assert node.workspace_packages(tmp_path) == [tmp_path / "packages" / "zod"]
     test = tmp_path / "packages" / "zod" / "issue-repro-1.test.ts"
     assert node.test_package(tmp_path, test) == tmp_path  # the root config knows the workspace
+
+
+def _git(root: Path, *args: str) -> str:
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return done.stdout.strip()
+
+
+def test_fix_check_installs_a_fix_s_dependency_changes(tmp_path, monkeypatch):
+    """remeda#719: the fix bumped type-fest; without the bump the fixed code still fails."""
+    from issue_to_repro.backtest import node_env as env_module
+    from issue_to_repro.backtest import runner
+    from issue_to_repro.backtest.dataset import Case
+
+    root = tmp_path / "repo"
+    _write(root, {"devDependencies": {"vitest": "1"}, "dependencies": {"type-fest": "4.18"}})
+    (root / "src.ts").write_text("bug\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "base")
+    base = _git(root, "rev-parse", "HEAD")
+    _write(root, {"devDependencies": {"vitest": "1"}, "dependencies": {"type-fest": "4.20"}})
+    (root / "src.ts").write_text("fixed\n")
+    _git(root, "commit", "-qam", "fix")
+    fix = _git(root, "rev-parse", "HEAD")
+    _git(root, "checkout", "-q", base)
+    case = Case("o/r", 1, "t", "b", (), "u", "2024-01-01", fix, base, "2024-01-02", "fix",
+                ("src.ts",), ())  # fmt: skip
+
+    assert runner.dependency_changes(root, case) == ["package.json"]
+    installs: list[str] = []
+    monkeypatch.setattr(
+        env_module,
+        "install_node_env",
+        lambda r, when, node=None: installs.append(
+            json.loads((r / "package.json").read_text())["dependencies"]["type-fest"]
+        ),
+    )
+    seen: list[str] = []
+    monkeypatch.setattr(
+        runner,
+        "rerun_test",
+        lambda r, t: seen.append((root / "src.ts").read_text()) or {"runs": ["passed"]},
+    )
+    assert runner.check_against_fix(root, case, "issue-repro-1.test.ts") == ["passed"]
+    assert seen == ["fixed\n"]
+    assert installs == ["4.20", "4.18"]  # the fix's dependencies, then the base's again
+    assert (root / "src.ts").read_text() == "bug\n"

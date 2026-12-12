@@ -166,15 +166,49 @@ def trace_line(author: str, calls: list[tuple[str, dict[str, Any]]], text: str) 
     return " ".join(parts)[:MAX_TRACE_LINE]
 
 
+# A fix that changes these files changes what is installed, and the fixed code may need it.
+NODE_DEPENDENCY_FILES = frozenset(
+    {"package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"}
+)
+
+
+def dependency_changes(checkout: Path, case: Case) -> list[str]:
+    """The Node manifests and lockfiles the fix commit changed (empty for Python checkouts)."""
+    from ..tools.node import is_node_checkout
+
+    if not is_node_checkout(checkout):
+        return []
+    done = subprocess.run(
+        ["git", "-C", str(checkout), "diff", "--name-only", case.base_commit, case.fix_commit],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return [path for path in done.stdout.split() if Path(path).name in NODE_DEPENDENCY_FILES]
+
+
 def check_against_fix(checkout: Path, case: Case, test_path: str) -> list[str]:
-    """Apply the real fix's source changes, rerun the agents' test, then restore the base."""
+    """Apply the real fix's source changes, rerun the agents' test, then restore the base.
+
+    When the fix also changes a Node manifest or lockfile, those changes are applied and the
+    dependencies reinstalled for the run, then reinstalled again for the base."""
+    from ..tools.isolation import node_binary
+    from .checkout import commit_date
+    from .node_env import install_node_env
+
     git = ["git", "-C", str(checkout)]
-    subprocess.run([*git, "checkout", case.fix_commit, "--", *case.source_files], check=True)
+    deps = dependency_changes(checkout, case)
+    node = Path(node_binary(checkout)) if deps else None
+    subprocess.run([*git, "checkout", case.fix_commit, "--", *case.source_files, *deps], check=True)
     try:
+        if deps:
+            install_node_env(checkout, commit_date(checkout, case.fix_commit), node=node)
         return list(rerun_test(str(checkout), test_path)["runs"])
     finally:
         # The agents' test file is untracked, so a hard reset keeps it.
         subprocess.run([*git, "reset", "--quiet", "--hard", case.base_commit], check=True)
+        if deps:
+            install_node_env(checkout, commit_date(checkout, case.base_commit), node=node)
 
 
 def run_backtest(
