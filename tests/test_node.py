@@ -16,6 +16,16 @@ from issue_to_repro.tools.isolation import NODE_MARKER, node_binary, node_docker
 from issue_to_repro.tools.sandbox import run_reproduction
 
 
+@pytest.fixture(autouse=True)
+def _no_release_index(monkeypatch):
+    """Tests never fetch Node's release list; era_patch then keeps the listed version."""
+
+    def offline(install_dir=None):
+        raise OSError("offline in tests")
+
+    monkeypatch.setattr(node_env, "release_index", offline)
+
+
 def report(failed=0, passed=0, suites=None):
     return json.dumps(
         {
@@ -151,7 +161,7 @@ def test_node_docker_command_keeps_the_checkout_read_only(tmp_path):
 
 def test_era_and_install_commands(tmp_path):
     assert node_env.era_node(datetime(2021, 6, 1, tzinfo=UTC)) == "14.21.3"
-    assert node_env.era_node(datetime(2019, 1, 1, tzinfo=UTC)) == "14.21.3"
+    assert node_env.era_node(datetime(2019, 1, 1, tzinfo=UTC)) == "12.22.12"
     assert node_env.era_node(None) == node_env.NODE_LTS[-1][0]
     pinned = project(tmp_path / "n", files={".nvmrc": "v18.2\n"})
     assert node_env.pinned_major(pinned) == 18 and node_env.node_version(pinned, None) == "18.20.8"
@@ -395,3 +405,30 @@ def test_setup_note_without_tests(tmp_path):
     _write(tmp_path, {"devDependencies": {"jest": "29"}})
     assert node.example_test(tmp_path, "x") is None
     assert "tested with jest" in node.setup_note(tmp_path)
+
+
+def test_era_patch_is_the_release_out_at_the_time(monkeypatch):
+    """dayjs#779 (January 2020): Babel 7.8 from its lockfile fails on Node 12.17 and later."""
+    index = [
+        {"version": "v12.22.12", "date": "2022-04-05"},
+        {"version": "v12.14.1", "date": "2020-01-07"},
+        {"version": "v12.9.0", "date": "2019-08-20"},
+        {"version": "v13.6.0", "date": "2020-01-07"},
+    ]
+    monkeypatch.setattr(node_env, "release_index", lambda install_dir=None: index)
+    when = datetime(2020, 1, 19, tzinfo=UTC)
+    assert node_env.era_patch("12.22.12", when) == "12.14.1"
+    assert node_env.era_patch("12.22.12", None) == "12.22.12"
+    assert node_env.era_patch("14.21.3", when) == "14.21.3"  # nothing of 14 out yet
+
+    def offline(install_dir=None):
+        raise OSError("no network")
+
+    monkeypatch.setattr(node_env, "release_index", offline)
+    assert node_env.era_patch("12.22.12", when) == "12.22.12"
+
+
+def test_release_index_is_cached(tmp_path, monkeypatch):
+    monkeypatch.undo()
+    (tmp_path / "index.json").write_text('[{"version": "v20.1.0", "date": "2023-05-03"}]')
+    assert node_env.release_index(str(tmp_path))[0]["version"] == "v20.1.0"
