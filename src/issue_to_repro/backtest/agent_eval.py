@@ -19,7 +19,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .. import agents
+from .. import agents, report
 from ..config import Settings
 from ..tools import call_tool
 from .checkout import prepare_checkout
@@ -112,7 +112,7 @@ def review_prompt(case_dir: str | Path) -> str:
     prompt = (case_dir / "task.md").read_text(encoding="utf-8")
     return (
         f"{agents.REVIEWER_SYSTEM}\n\n---\n\n{prompt}\n\nCandidate test ({attempt['test_path']}):\n"
-        f"```python\n{attempt.get('test_code', '')}\n```\n\n"
+        f"```{report.code_language(attempt['test_path'])}\n{attempt.get('test_code', '')}\n```\n\n"
         f"Sandbox verdict: {attempt['verdict']} (runs: {', '.join(attempt['runs'])}).\n"
         f"Output of the last run:\n```\n{attempt.get('last_output_tail', '')}\n```"
     )

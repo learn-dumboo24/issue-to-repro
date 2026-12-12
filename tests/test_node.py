@@ -61,6 +61,8 @@ def test_failure_summary_reads_the_report():
     assert "failed: it breaks" in text and "boom" in text and "1 failed, 0 passed" in text
     assert node.failure_summary("plain output") == "plain output"
     assert node.find_report('{"numFailedTests": oops') is None
+    pretty = json.dumps(json.loads(report(failed=1)), indent=2)  # older vitest indents it
+    assert node.classify(1, "log\n" + pretty) == "failed"
 
 
 def project(root: Path, deps=None, files=None, extra=None) -> Path:
@@ -154,6 +156,12 @@ def test_era_and_install_commands(tmp_path):
     pinned = project(tmp_path / "n", files={".nvmrc": "v18.2\n"})
     assert node_env.pinned_major(pinned) == 18 and node_env.node_version(pinned, None) == "18.20.8"
     assert node_env.node_version(project(tmp_path / "o", files={".nvmrc": "lts/*"}), None)
+    old = datetime(2021, 6, 1, tzinfo=UTC)
+    needs_24 = project(tmp_path / "e", extra={"devEngines": {"runtime": {"version": "^24"}}})
+    assert node_env.node_version(needs_24, old) == "24.24.0"
+    needs_20 = project(tmp_path / "f", extra={"engines": {"node": ">=20.11"}})
+    assert node_env.node_version(needs_20, old).startswith("20.")
+    assert node_env.required_major(project(tmp_path / "g")) is None
 
     def command(files=None, extra=None):
         root = project(tmp_path / f"c{len(list(tmp_path.iterdir()))}", files=files, extra=extra)
@@ -161,10 +169,15 @@ def test_era_and_install_commands(tmp_path):
 
     assert command(files={"package-lock.json": "{}"})[0][:2] == ["npm", "ci"]
     assert "--before=2023-01-01" in command()[0]
-    assert command(files={"pnpm-lock.yaml": "lockfileVersion: '6.0'\n"})[0][2] == "pnpm@8"
-    assert command(extra={"packageManager": "pnpm@9.1.0+sha"})[0][2] == "pnpm@9.1.0"
+    assert command(files={"pnpm-lock.yaml": "lockfileVersion: '6.0'\n"})[0][3] == "pnpm@8"
+    assert command(extra={"packageManager": "pnpm@9.1.0+sha"})[0][3] == "pnpm@9.1.0"
+    dev = {"devEngines": {"packageManager": {"name": "pnpm", "version": "^10.2"}}}
+    assert command(extra=dev)[0][3] == "pnpm@10.2"
     yarn1 = command(files={"yarn.lock": "# yarn lockfile v1\n"})
-    assert yarn1[0][2] == "yarn@1" and yarn1[1]["YARN_NODE_LINKER"] == "node-modules"
+    assert yarn1[0][:5] == ["npx", "--yes", "-p", "yarn@1", "yarn"]
+    assert yarn1[1]["YARN_NODE_LINKER"] == "node-modules"
+    old = node_env.install_command(tmp_path / f"c{len(list(tmp_path.iterdir())) - 1}", None, True)
+    assert old[0][:4] == ["npx", "-p", "yarn@1", "yarn"]
     berry = command(files={"yarn.lock": "", ".yarnrc.yml": "yarnPath: .yarn/releases/yarn-4.cjs\n"})
     assert berry[0] == ["node", ".yarn/releases/yarn-4.cjs", "install"]
     assert "@yarnpkg/cli-dist@4.1.0" in command(extra={"packageManager": "yarn@4.1.0"})[0]
@@ -216,3 +229,24 @@ def test_mining_search_chunking_and_prompt_know_javascript(workspace):
     assert search_code(str(root), "answer")[0]["path"] == "src/a.ts"
     assert [c.path for c in chunk_checkout(root)] == ["src/a.ts"]
     assert "tested with vitest" in issue_prompt("o/r#1", "t", "b", root)
+
+
+def test_typecheck_twins_do_not_hide_a_failure():
+    """Vitest's typecheck mode reports a passing type-only twin of each test; it must not turn a
+    real failure into a partial run, and a failing twin is a real type error."""
+    twin = {"status": "passed", "fullName": "it breaks", "meta": {"typecheck": True}}
+    runtime = {"status": "failed", "fullName": "it breaks", "failureMessages": ["boom"]}
+    suites = [
+        {"status": "failed", "message": "", "assertionResults": [runtime]},
+        {"status": "passed", "message": "", "assertionResults": [twin]},
+    ]
+    output = json.dumps(
+        {"numFailedTests": 1, "numPassedTests": 1, "numTotalTests": 2, "testResults": suites}
+    )
+    assert node.classify(1, output) == "failed"
+    assert node.failure_summary(output).endswith("1 failed, 0 passed, 1 total")
+    broken_types = dict(twin, status="failed", failureMessages=["TS2322"])
+    suites[1]["assertionResults"] = [broken_types]
+    suites[0]["assertionResults"] = [dict(runtime, status="passed")]
+    output = json.dumps({"numTotalTests": 2, "testResults": suites})
+    assert node.classify(1, output) == "partial"

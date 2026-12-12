@@ -51,7 +51,6 @@ class Settings(BaseSettings):
     python_install_dir: str = "/opt/uv-python"
     # Standalone Node.js builds for JavaScript checkouts, mounted read-only in the docker sandbox.
     node_install_dir: str = "/opt/node"
-    node_version: str = "22.12.0"  # used unless the project pins a major in .nvmrc or engines
     # A reproduction must fail on every one of these runs to count (flakiness guard).
     repro_runs: int = 3
     test_timeout_s: int = 120

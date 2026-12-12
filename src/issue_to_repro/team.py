@@ -285,7 +285,7 @@ class Team:
         s = self.settings
         content = (
             f"{prompt}\n\nCandidate test ({attempt['test_path']}):\n"
-            f"```python\n{attempt.get('test_code', '')}\n```\n\n"
+            f"```{report.code_language(attempt['test_path'])}\n{attempt.get('test_code', '')}\n```\n\n"
             f"Sandbox verdict: {attempt['verdict']} (runs: {', '.join(attempt['runs'])}).\n"
             f"Output of the last run:\n```\n{attempt.get('last_output_tail', '')}\n```"
         )

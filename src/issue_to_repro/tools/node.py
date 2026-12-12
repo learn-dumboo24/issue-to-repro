@@ -90,7 +90,9 @@ def framework_entry(root: Path, fw: Framework) -> Path:
 def test_arguments(fw: Framework, relpath: str) -> list[str]:
     """Arguments after `node <entry>` that run one test file and print a JSON report."""
     if fw is Framework.VITEST:
-        return ["run", relpath, "--reporter=json", "--no-color", "--watch=false"]
+        # The project's config may send the json reporter to a file; send it to stdout instead.
+        # No other flags: old vitest (0.x) rejects options it does not know.
+        return ["run", relpath, "--reporter=json", "--outputFile=/dev/stdout"]
     return [
         "--ci",
         "--json",
@@ -104,7 +106,7 @@ def test_arguments(fw: Framework, relpath: str) -> list[str]:
 
 def find_report(output: str) -> dict[str, Any] | None:
     """The last JSON test report (vitest's json reporter, jest --json) in the output."""
-    for match in reversed(list(re.finditer(r'\{"num(Failed|Total|Passed)', output))):
+    for match in reversed(list(re.finditer(r'\{\s*"num(Failed|Total|Passed)', output))):
         try:
             report, _ = json.JSONDecoder().raw_decode(output[match.start() :])
         except ValueError:
@@ -112,6 +114,33 @@ def find_report(output: str) -> dict[str, Any] | None:
         if isinstance(report, dict) and "numTotalTests" in report:
             return report
     return None
+
+
+def _counted(test: dict[str, Any]) -> bool:
+    """Whether a result counts. Vitest's typecheck mode (on in some projects' configs) adds a
+    type-only twin of every test that passes whenever the file compiles, so a passing twin says
+    nothing about the bug. A failing one is a real type error and still counts."""
+    meta = test.get("meta") or {}
+    return not (meta.get("typecheck") and test.get("status") == "passed")
+
+
+def _tally(report: dict[str, Any]) -> tuple[int, int, int]:
+    """(total, failed, passed) over the results that count."""
+    tests = [
+        t
+        for suite in report.get("testResults") or []
+        for t in suite.get("assertionResults") or []
+        if _counted(t)
+    ]
+    if not tests and not any(s.get("assertionResults") for s in report.get("testResults") or []):
+        return (
+            int(report.get("numTotalTests") or 0),
+            int(report.get("numFailedTests") or 0),
+            int(report.get("numPassedTests") or 0),
+        )
+    failed = sum(t.get("status") == "failed" for t in tests)
+    passed = sum(t.get("status") == "passed" for t in tests)
+    return len(tests), failed, passed
 
 
 def classify(returncode: int, output: str) -> str:
@@ -123,9 +152,7 @@ def classify(returncode: int, output: str) -> str:
     load_failed = any(
         s.get("status") == "failed" and not (s.get("assertionResults") or []) for s in suites
     )
-    total = int(report.get("numTotalTests") or 0)
-    failed = int(report.get("numFailedTests") or 0)
-    passed = int(report.get("numPassedTests") or 0)
+    total, failed, passed = _tally(report)
     if load_failed or total == 0:
         return "invalid"
     if failed and passed:
@@ -145,13 +172,13 @@ def failure_summary(output: str, limit: int = 4_000) -> str:
         if suite.get("message"):
             lines.append(str(suite["message"]))
         for test in suite.get("assertionResults") or []:
+            if not _counted(test):
+                continue
             name = test.get("fullName") or test.get("title") or "test"
             lines.append(f"{test.get('status', '?')}: {name}")
             lines.extend(str(m) for m in test.get("failureMessages") or [])
-    counts = (
-        f"{report.get('numFailedTests', 0)} failed, {report.get('numPassedTests', 0)} passed, "
-        f"{report.get('numTotalTests', 0)} total"
-    )
+    total, failed, passed = _tally(report)
+    counts = f"{failed} failed, {passed} passed, {total} total"
     return ("\n".join(lines) + "\n" + counts)[-limit:]
 
 
