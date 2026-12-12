@@ -1,0 +1,1 @@
+{"case": "python-poetry/tomlkit#343", "verdict": "correct", "reason": "The test is the issue's own reproduction: it parses the out-of-order table document, accesses doc['a'] to build the OutOfOrderTableProxy, and asserts the round-trip is unchanged through the public loads/dumps API, which matches the maintainers' own regression test.", "edit": ""}

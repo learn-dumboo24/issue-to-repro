@@ -37,11 +37,11 @@ the rendered comment.
 
 | Bar | Target | Result (final rules) | Met? |
 |---|---|---|---|
-| 1. Trust | 95% of claimed tests are correct | 70 of 72 (97%) confirmed by the real fix | Yes, on this sample; human review still to do |
+| 1. Trust | 95% of claimed tests are correct | 70 of 72 (97%) confirmed by the real fix; on a review of 20 of them, 16 committable as written and all 20 test the right bug ([spot check](spot-check.md)) | Confirmed by the fix, yes; "as written" not yet; human review still to do |
 | 2. Reach | 60% of reproducible bugs, 8+ repositories | 70 of 106 issues (66%), 70 of 80 triaged bugs (88%), 9 repositories | Yes |
 | 3. Zero setup | 90% of Python projects with no config | 106 of 106 checkouts built and ran a test with no config | Yes |
 | 4. Useful when it fails | Report names the code and what is missing | 34 of 34 issues with no test claimed (run 1: 40 of 40) | Yes, by an automatic check; human review still to do |
-| 5. Cost and time | Under $0.50 and 5 minutes per issue | Not measured in this run | Open |
+| 5. Cost and time | Under $0.50 and 5 minutes per issue | Estimated $0.27 and 3.8 minutes median for the default team ([details](cost-and-time.md)) | Yes on the estimate; misses on time if reasoning runs twice as long |
 
 Bar 4 is checked in code (`issue_to_repro.report.is_useful`): the report must point at a file in the
 repository, and unless the issue is a feature request or a duplicate, it must name what is missing

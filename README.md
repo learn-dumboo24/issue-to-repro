@@ -15,8 +15,10 @@ before it is posted.
 
 **On 106 fixed issues from 9 Python projects, with every agent on Claude Opus 5.5: 70 of 72
 claimed tests are confirmed by the maintainers' real fix (97%), 70 of 106 issues end with a
-verified test (66%), and all 106 checkouts ran with no setup.**
+verified test (66%), and all 106 checkouts ran with no setup. Estimated cost and time: about
+$0.27 and 4 minutes per issue at the median.**
 [Results and what went wrong](results/team-opus/README.md) ·
+[Cost and time estimate](results/team-opus/cost-and-time.md) ·
 [Product bars and roadmap](docs/PRODUCT.md)
 
 ## The agent team

@@ -25,6 +25,11 @@ All notable changes are listed here. The format follows
   record the team's triage label and the reviewer's decision.
 
 ### Added
+- A spot check of 20 confirmed tests, each reviewed as a maintainer would: 16 committable as
+  written, 4 need a small edit, none wrong ([`results/team-opus/spot-check.md`](results/team-opus/spot-check.md)).
+- `backtest estimate`: the team's API cost and model time for agent-run cases, rebuilt from
+  their recorded steps. On the backtest: about $0.27 and 4 minutes per issue at the median
+  ([`results/team-opus/cost-and-time.md`](results/team-opus/cost-and-time.md)).
 - One-step install for any repository: copy `examples/issue-to-repro.yml` and add an
   `ANTHROPIC_API_KEY` secret. A maintainer comments `/repro` on an issue to run the team (result on
   the workflow run page, nothing posted) and `/repro post` to post it. The reusable workflow keeps

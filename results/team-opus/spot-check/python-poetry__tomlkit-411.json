@@ -1,0 +1,1 @@
+{"case": "python-poetry/tomlkit#411", "verdict": "correct", "reason": "The test is the issue's reproducer verbatim and matches the maintainers' own regression test line for line; it exercises dumps() on a parsed nested dotted table through the public API and asserts only what the issue reports.", "edit": ""}

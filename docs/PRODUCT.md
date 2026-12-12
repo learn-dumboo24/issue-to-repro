@@ -23,11 +23,11 @@ each with a measurable bar:
 
 | # | Quality | Bar | Today |
 |---|---|---|---|
-| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos; human review still to do |
+| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos. Reviewed as a maintainer would, 16 of 20 sampled tests are committable as written and 4 need a small edit ([spot check](../results/team-opus/spot-check.md)); human review still to do |
 | 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos |
 | 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of Python projects with no config file | 106 of 106 checkouts built and ran a test with no config |
 | 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 issues with no test claimed, by an automatic check; human review still to do |
-| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Not yet measured for the Opus team |
+| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)) |
 
 Plus two that are not optional: issue text is treated as untrusted input, and the code under test
 runs in a locked-down sandbox.

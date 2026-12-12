@@ -1,0 +1,1 @@
+{"case": "pallets/jinja#1448", "verdict": "correct", "reason": "It renders the issue's own reproducer with the default Undefined through the public Template API and asserts the containment check on a missing attribute evaluates False instead of raising UndefinedError, which is exactly the behaviour the fix restores.", "edit": ""}

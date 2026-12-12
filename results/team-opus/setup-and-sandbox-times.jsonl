@@ -1,0 +1,16 @@
+{"case": "Textualize/rich#3569", "setup_s": 3.9, "sandbox_s": 2.1, "verdict": "reproduced"}
+{"case": "Textualize/rich#2875", "setup_s": 9.3, "sandbox_s": 2.7, "verdict": "reproduced"}
+{"case": "marshmallow-code/marshmallow#2900", "setup_s": 1.2, "sandbox_s": 1.8, "verdict": "reproduced"}
+{"case": "marshmallow-code/marshmallow#2245", "setup_s": 0.7, "sandbox_s": 1.3, "verdict": "reproduced"}
+{"case": "more-itertools/more-itertools#561", "setup_s": 4.8, "sandbox_s": 1.4, "verdict": "reproduced"}
+{"case": "more-itertools/more-itertools#1336", "setup_s": 1.0, "sandbox_s": 1.5, "verdict": "reproduced"}
+{"case": "pallets/click#3360", "setup_s": 1.6, "sandbox_s": 1.6, "verdict": "reproduced"}
+{"case": "pallets/click#1925", "setup_s": 1.4, "sandbox_s": 1.1, "verdict": "reproduced"}
+{"case": "pallets/flask#4834", "setup_s": 3.3, "sandbox_s": 2.5, "verdict": "reproduced"}
+{"case": "pallets/jinja#1448", "setup_s": 1.5, "sandbox_s": 1.4, "verdict": "reproduced"}
+{"case": "pallets/werkzeug#2842", "setup_s": 1.2, "sandbox_s": 1.7, "verdict": "reproduced"}
+{"case": "pallets/werkzeug#2761", "setup_s": 0.9, "sandbox_s": 1.5, "verdict": "reproduced"}
+{"case": "python-attrs/attrs#816", "setup_s": 3.5, "sandbox_s": 2.4, "verdict": "reproduced"}
+{"case": "python-attrs/attrs#1284", "setup_s": 3.2, "sandbox_s": 4.2, "verdict": "reproduced"}
+{"case": "python-poetry/tomlkit#430", "setup_s": 3.0, "sandbox_s": 1.6, "verdict": "reproduced"}
+{"case": "python-poetry/tomlkit#245", "setup_s": 2.6, "sandbox_s": 2.1, "verdict": "reproduced"}

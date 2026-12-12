@@ -1,0 +1,1 @@
+{"case": "pallets/click#1925", "verdict": "correct", "reason": "The test asserts that an option declared with type=bool but no flag has is_bool_flag False, which is exactly the reported bug and matches the maintainers' 'bool non-flag [None]' case; the is_flag precondition is taken straight from the issue and is stable.", "edit": ""}
