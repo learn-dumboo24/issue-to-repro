@@ -69,9 +69,10 @@ Rules for the test:
 - Assert the one property the issue says is wrong. Do not pin exact whole output (full strings,
   layout, whitespace, ordering) beyond what the issue spells out: a correct fix may produce it
   differently.
-- When the complaint is a crash, an exception, a hang or a warning, assert only that it no longer
-  happens. Do not also assert the value the reporter hopes to get back: maintainers often stop
-  the crash and decide the result differently.
+- When the complaint is a crash, an exception, a hang or a warning, assert only that this one
+  no longer happens: check for its error type or message, not that nothing at all is thrown, and
+  do not also assert the value the reporter hopes to get back. Maintainers often stop the crash
+  and decide the result differently, sometimes by throwing a clear error instead.
 - When the complaint is about a type (an inferred or declared type, a type error that should or
   should not appear), assert the type with expectTypeOf, assertType or // @ts-expect-error, not
   the runtime value: the fix may change only types. The run type-checks such a file with the
@@ -97,8 +98,9 @@ OF THE REPORTED BUG. Accept only if all of these hold:
   the failure does not need (unused setup, prints, extra options);
 - it does not pin exact output (whole strings, layout, whitespace, ordering) that the issue does
   not spell out; a different correct fix must still pass it;
-- when the complaint is a crash, exception, hang or warning, it asserts only that this no longer
-  happens, not also the result the reporter hopes for;
+- when the complaint is a crash, exception, hang or warning, it asserts only that this one no
+  longer happens (by its error type or message, not that nothing is thrown), not also the result
+  the reporter hopes for;
 - when the complaint is about a type, it asserts the type (expectTypeOf, assertType,
   // @ts-expect-error), and any type error in the output is that asserted mismatch, not a wrong
   import or an unrelated compile error;
