@@ -235,7 +235,21 @@ def check_against_fix(checkout: Path, case: Case, test_path: str) -> list[str]:
     git = ["git", "-C", str(checkout)]
     deps = dependency_changes(checkout, case)
     node = Path(node_binary(checkout)) if deps else None
-    subprocess.run([*git, "checkout", case.fix_commit, "--", *case.source_files, *deps], check=True)
+    # A file the fix deletes (or renames away) cannot be checked out from it: remove it instead.
+    present = [
+        path
+        for path in [*case.source_files, *deps]
+        if subprocess.run(
+            [*git, "cat-file", "-e", f"{case.fix_commit}:{path}"],
+            capture_output=True,
+            check=False,
+        ).returncode
+        == 0
+    ]
+    if present:
+        subprocess.run([*git, "checkout", case.fix_commit, "--", *present], check=True)
+    for path in set(case.source_files) - set(present):
+        (checkout / path).unlink(missing_ok=True)
     try:
         if deps:
             install_node_env(checkout, commit_date(checkout, case.fix_commit), node=node)

@@ -473,6 +473,40 @@ def test_fix_check_spots_a_fix_tree_that_does_not_build(tmp_path, monkeypatch):
     assert runner.fix_verdict(["invalid"]) is False and runner.fix_verdict(["passed"]) is True
 
 
+def test_fix_check_removes_a_file_the_fix_deletes(tmp_path, monkeypatch):
+    """zod#414: the fix deletes src/defaultErrorMap.ts, which cannot be checked out from it."""
+    from issue_to_repro.backtest import runner
+    from issue_to_repro.backtest.dataset import Case
+
+    root = tmp_path / "repo"
+    _write(root, {"devDependencies": {"vitest": "1"}})
+    (root / "old.ts").write_text("old\n")
+    (root / "src.ts").write_text("bug\n")
+    _git(root, "init", "-q")
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "base")
+    base = _git(root, "rev-parse", "HEAD")
+    _git(root, "rm", "-q", "old.ts")
+    (root / "src.ts").write_text("fixed\n")
+    _git(root, "commit", "-qam", "fix")
+    fix = _git(root, "rev-parse", "HEAD")
+    _git(root, "checkout", "-q", base)
+    case = Case("o/r", 1, "t", "b", (), "u", "2024-01-01", fix, base, "2024-01-02", "fix",
+                ("old.ts", "src.ts"), ())  # fmt: skip
+    seen = []
+    monkeypatch.setattr(
+        runner,
+        "rerun_test",
+        lambda r, t: (
+            seen.append(((root / "old.ts").exists(), (root / "src.ts").read_text()))
+            or {"runs": ["passed"]}
+        ),
+    )
+    assert runner.check_against_fix(root, case, "issue-repro-1.test.ts") == ["passed"]
+    assert seen == [(False, "fixed\n")]
+    assert (root / "old.ts").read_text() == "old\n"  # the base is restored
+
+
 def test_setup_note_offers_an_existing_test_s_imports(tmp_path):
     """The reproducer copies an existing test's imports instead of searching for them."""
     _write(tmp_path, {"devDependencies": {"vitest": "1"}})
