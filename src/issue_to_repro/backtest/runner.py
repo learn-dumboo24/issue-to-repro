@@ -21,6 +21,8 @@ from .dataset import Case
 from .pricing import worst_case_cost
 
 MAX_REPORT_CHARS = 4_000
+# A sandbox-verified test the team did not end up claiming (see _run_case).
+WITHDRAWN = "withdrawn"
 MAX_TRACE_STEPS = 300
 MAX_TRACE_LINE = 240
 
@@ -37,6 +39,7 @@ class AgentRun:
     stopped: str | None = None  # why the run ended early, if it did
     trace: list[str] = field(default_factory=list)  # one compact line per agent step
     accepted: bool | None = None  # the reviewer's decision on the last verified test, if asked
+    gave_up: bool = False  # the reproducer called give_up, withdrawing any earlier test
     triage: dict[str, Any] | None = None  # the triager's structured report
     cost_usd: float | None = None  # from each call's own model and token counts
     cost_unpriced: bool = False  # some call used a model with no known price
@@ -47,7 +50,7 @@ class AgentRun:
 class CaseResult:
     case_id: str
     issue_number: int
-    verdict: str  # sandbox verdict of the last attempt, or no_attempt / setup_error
+    verdict: str  # sandbox verdict of the last attempt, or no_attempt / setup_error / withdrawn
     attempts: int
     test_path: str | None
     test_code: str | None
@@ -125,16 +128,21 @@ def _run_case(
     last = attempts[-1] if attempts else None
     fail_to_pass = fix_runs = None
     test_code = None
+    verdict = last["verdict"] if last else "no_attempt"
+    if verdict == "reproduced" and (run.gave_up or run.accepted is False):
+        # The team does not stand by this test: the reproducer gave up after it (dayjs#1105 ran
+        # a diagnostic under the test's name, then gave up) or the reviewer rejected it last.
+        verdict = WITHDRAWN
     if last is not None:
         test_code = (checkout / last["test_path"]).read_text(encoding="utf-8")
-        if last["verdict"] == "reproduced":
+        if verdict == "reproduced":
             with TRACER.start_as_current_span("backtest.fix_check"):
                 fix_runs = check_against_fix(checkout, case, last["test_path"])
             fail_to_pass = fix_verdict(fix_runs)
     return CaseResult(
         case_id=case.case_id,
         issue_number=case.issue_number,
-        verdict=last["verdict"] if last else "no_attempt",
+        verdict=verdict,
         attempts=len(attempts),
         test_path=last["test_path"] if last else None,
         test_code=test_code,

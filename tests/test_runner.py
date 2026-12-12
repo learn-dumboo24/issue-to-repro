@@ -53,6 +53,21 @@ def test_reproduction_that_the_fix_does_not_fix_is_not_verified(backtest_setup):
     assert result.fail_to_pass is False and result.fix_runs == ["failed", "failed"]
 
 
+@pytest.mark.parametrize("gave_up, accepted", [(True, None), (False, False)])
+def test_a_test_the_team_does_not_stand_by_is_withdrawn(backtest_setup, gave_up, accepted):
+    """dayjs#1105: a diagnostic run under the test's name failed, then the reproducer gave up.
+    zod#6302: the reviewer rejected the last verified test. Neither is a claim to check."""
+    case, prepare, out = backtest_setup
+
+    def run_agents(case, checkout, settings):
+        run = agent_writing(NEVER_PASSES)(case, checkout, settings)
+        run.gave_up, run.accepted = gave_up, accepted
+        return run
+
+    [result] = run_backtest([case], out, prepare, run_agents, log=lambda m: None)
+    assert (result.verdict, result.fail_to_pass, result.fix_runs) == ("withdrawn", None, None)
+
+
 def test_no_attempt(backtest_setup):
     case, prepare, out = backtest_setup
     [result] = run_backtest([case], out, prepare, agent_writing(None), log=lambda m: None)
