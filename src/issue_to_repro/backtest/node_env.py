@@ -44,8 +44,20 @@ DIST = "https://nodejs.org/dist"
 Runner = Callable[[list[str], dict[str, str], Path], None]
 
 
+# An install that stalls on the network would otherwise hold the case forever.
+INSTALL_TIMEOUT_S = 900
+
+
 def run_with_env(command: list[str], env: dict[str, str], cwd: Path | None = None) -> None:
-    subprocess.run(command, check=True, capture_output=True, text=True, env=env, cwd=cwd)
+    subprocess.run(
+        command,
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=cwd,
+        timeout=INSTALL_TIMEOUT_S,
+    )
 
 
 def era_node(when: datetime | None) -> str:
