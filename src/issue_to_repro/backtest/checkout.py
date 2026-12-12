@@ -180,6 +180,9 @@ def install_env(
     venv_python = target / ".venv" / "bin" / "python"
     run(["uv", "venv", "--quiet", "--python", python, str(target / ".venv")])
     plans = install_plans(target)
+    if exclude_newer and exclude_newer < PKG_RESOURCES_CUTOFF:
+        # Older pytest and plugins import pkg_resources, which a venv lacks without setuptools.
+        plans = [(extras, [*args, OLD_SETUPTOOLS]) for extras, args in plans]
     for i, (extras, args) in enumerate(plans):
         project = f"{target}[{','.join(extras)}]" if extras else str(target)
         command = ["uv", "pip", "install", "--quiet", "--python", str(venv_python)]
@@ -211,6 +214,8 @@ BUILD_BACKENDS = (
     "pdm-backend",
 )
 FAR_FUTURE = "2100-01-01"
+PKG_RESOURCES_CUTOFF = "2024-01-01"
+OLD_SETUPTOOLS = "setuptools<70"  # still has pkg_resources; new enough for editable installs
 InstallPlan = tuple[list[str], list[str]]  # (extras of the project, other `uv pip install` args)
 
 

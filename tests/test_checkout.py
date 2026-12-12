@@ -51,7 +51,7 @@ def test_prepare_checkout_creates_worktree_at_base_and_installs_env(history, tmp
     assert (target / "pkg" / "core.py").read_text() == "x = 1\n"
     uv_venv, uv_install = commands[-2:]
     assert uv_venv[:2] == ["uv", "venv"]
-    assert uv_install[-1] == "pytest" and "-e" in uv_install
+    assert "pytest" in uv_install and "-e" in uv_install
 
     # Preparing again replaces the old worktree instead of failing.
     (target / "scratch.txt").write_text("leftover")
@@ -210,6 +210,7 @@ def test_environments_match_the_commit_date(history, tmp_path):
     install = commands[-1]
     assert install[install.index("--exclude-newer") + 1] == "2020-06-02"
     assert "setuptools=2100-01-01" in install
+    assert install[-1] == "setuptools<70"  # a 2020 commit: old pytest needs pkg_resources
     assert commands[-2][commands[-2].index("--python") + 1] == "3.9"
 
 
