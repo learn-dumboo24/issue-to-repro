@@ -28,6 +28,11 @@ All notable changes are listed here. The format follows
 - JavaScript backtest 4 on 50 more new issues: 27 of 31 claimed tests confirmed by the real fix
   (87%, below the 95% bar), $0.32 and 4.3 minutes of model time per issue at the median
   ([`results/team-javascript/run-4/`](results/team-javascript/run-4/README.md)).
+- JavaScript backtest 5 on 50 new issues from 7 repositories: 18 of 20 claimed tests confirmed
+  ([`results/team-javascript/run-5/`](results/team-javascript/run-5/README.md)).
+- **A type error that ts-jest reports in the test file is a failure**, not a load error, so a
+  type-level test in a ts-jest project counts (immer#512, #785, #839).
+- A checkout whose tests use a runner other than vitest or jest is recorded as a setup error.
 - **Dataset mining follows squash merges.** A commit that names only its pull request
   ("Fix x (#456)") is linked to the one issue that pull request's description closes, so
   projects that squash-merge yield cases too. The JavaScript datasets grow from 233 to 397
