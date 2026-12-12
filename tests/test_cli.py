@@ -13,9 +13,30 @@ def run_cli(monkeypatch, *args: str) -> None:
     issue_to_repro.main()
 
 
-def test_dry_run_builds_agents_without_calling_gemini(monkeypatch, capsys):
+def test_dry_run_shows_the_team_without_calling_a_model(monkeypatch, capsys):
     run_cli(monkeypatch, "reproduce", "owner/name#12", "--checkout", "workspace/name", "--dry-run")
-    assert "Coordinator 'coordinator'" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "triager (claude-haiku-5-5)" in out and "reproducer (claude-opus-5-5)" in out
+
+
+def test_reproduce_fetches_the_issue_and_runs_the_team(monkeypatch, capsys):
+    from issue_to_repro.backtest import runner
+    from issue_to_repro.backtest.runner import AgentRun
+    from issue_to_repro.tools import github
+
+    prompts: list[str] = []
+    issue = {"title": "add subtracts", "body": "add(2, 3) gives -1"}
+    monkeypatch.setattr(github, "fetch_issue", lambda repo, number: issue)
+
+    def fake_team(prompt, settings):
+        prompts.append(prompt)
+        return AgentRun(llm_calls=2, final_text="Verified.", cost_usd=0.01, stopped="x")
+
+    monkeypatch.setattr(runner, "run_prompt_team", fake_team)
+    run_cli(monkeypatch, "reproduce", "owner/name#12", "--checkout", "workspace/name")
+    captured = capsys.readouterr()
+    assert "Verified." in captured.out and "stopped: x" in captured.err
+    assert "<issue_title>add subtracts</issue_title>" in prompts[0]
 
 
 @pytest.mark.parametrize("ref", ["owner/name", "owner/name#abc", "name#12"])
@@ -23,12 +44,6 @@ def test_rejects_malformed_issue_refs(monkeypatch, ref):
     with pytest.raises(SystemExit) as exc:
         run_cli(monkeypatch, "reproduce", ref, "--checkout", "workspace/name", "--dry-run")
     assert exc.value.code == 2
-
-
-def test_adk_entry_point_exposes_root_agent():
-    from issue_to_repro.agent import root_agent
-
-    assert root_agent.name == "coordinator"
 
 
 def test_requires_a_subcommand(monkeypatch):

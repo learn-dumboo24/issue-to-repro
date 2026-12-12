@@ -1,7 +1,3 @@
-import json
-import sys
-
-import pytest
 from conftest import git
 from test_checkout import make_case
 from test_retrieval import WordEmbedder
@@ -97,54 +93,3 @@ def test_evaluate_case_and_report(history, tmp_path):
 
     gone = case.__class__(**{**case.__dict__, "source_files": ("pkg/new_file.py",)})
     assert benchmark.evaluate_case(gone, root, WordEmbedder()) is None
-
-
-def test_cli_retrieval_benchmark(monkeypatch, history, tmp_path, capsys):
-    import issue_to_repro
-    from issue_to_repro.backtest.dataset import build_dataset, write_jsonl
-    from issue_to_repro.retrieval import embedding
-
-    repo, _, _ = history
-    issue = {
-        "url": "u",
-        "title": "x value",
-        "body": "x",
-        "labels": [],
-        "state": "closed",
-        "created_at": "",
-        "is_pull_request": False,
-    }
-    cases, _ = build_dataset("o/r", repo, since="2020-01-01", fetch=lambda r, n: issue)
-    dataset = tmp_path / "d.jsonl"
-    write_jsonl(cases, dataset)
-    monkeypatch.setattr(embedding, "GeminiEmbedder", lambda *a, **k: WordEmbedder())
-    monkeypatch.setenv("WORKSPACE_ROOT", str(tmp_path / "ws"))
-    monkeypatch.setenv("EMBEDDING_CACHE_DIR", str(tmp_path / "cache"))
-    out, report = tmp_path / "rows.jsonl", tmp_path / "r.md"
-    args = [
-        "issue-to-repro",
-        "retrieval",
-        "benchmark",
-        "--dataset",
-        str(dataset),
-        "--source",
-        str(repo),
-        "--out",
-        str(out),
-        "--report",
-        str(report),
-    ]
-    monkeypatch.setattr(sys, "argv", args)
-    issue_to_repro.main()
-    assert json.loads(out.read_text())["case_id"] == "o/r#12"
-    assert report.read_text().startswith("# Retrieval benchmark: d")
-    issue_to_repro.main()  # resumes: nothing new to do
-    assert len(out.read_text().splitlines()) == 1
-    monkeypatch.setattr(sys, "argv", [*args, "--since", "2999"])
-    issue_to_repro.main()
-    assert "o/r#12: first relevant file rank" in capsys.readouterr().out
-
-
-@pytest.fixture(autouse=True)
-def _no_network(monkeypatch):
-    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)

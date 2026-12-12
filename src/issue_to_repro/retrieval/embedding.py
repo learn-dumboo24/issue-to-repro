@@ -1,4 +1,8 @@
-"""Embedders: Gemini via google-genai, wrapped in an on-disk cache keyed by content hash."""
+"""Embedders: the interface code search and the retrieval benchmark use, and an on-disk cache.
+
+No embedding provider ships with the project; `find_code` works without one (BM25 only), and
+any object with `name` and `embed` can be plugged in for hybrid search.
+"""
 
 import hashlib
 import math
@@ -30,8 +34,8 @@ def normalize(vector: Sequence[float]) -> list[float]:
 class RateLimiter:
     """Keeps at most `per_minute` units (embedded texts) in any 60-second window.
 
-    The Gemini free tier counts every text in a batch as one request (100/minute for
-    gemini-embedding-2), so pacing on our side beats relying on 429 retries.
+    Embedding APIs often count every text in a batch as one request, so pacing on our side
+    beats relying on 429 retries.
     """
 
     WINDOW_S = 60.0
@@ -59,46 +63,6 @@ class RateLimiter:
                 self._spent.append((now, units))
                 return
             self._sleep(self._spent[0][0] + self.WINDOW_S - now)
-
-
-class GeminiEmbedder:
-    """Gemini embeddings (`gemini-embedding-2` by default), batched, unit-normalised."""
-
-    def __init__(
-        self, model: str, dims: int, requests_per_minute: int = 90, retry_attempts: int = 6
-    ) -> None:
-        from google import genai
-        from google.genai import types
-
-        self.name = f"{model}@{dims}"
-        self._model, self._dims, self._types = model, dims, types
-        retry = types.HttpRetryOptions(
-            attempts=retry_attempts,
-            initial_delay=2.0,
-            max_delay=60.0,
-            http_status_codes=[429, 500, 503, 504],
-        )
-        self._client = genai.Client(http_options=types.HttpOptions(retry_options=retry))
-        self._limiter = RateLimiter(requests_per_minute)
-        self._batch = min(BATCH_SIZE, requests_per_minute)
-
-    def embed(self, texts: Sequence[str], task: Task) -> list[list[float]]:  # pragma: no cover
-        vectors: list[list[float]] = []
-        config = self._types.EmbedContentConfig(task_type=task, output_dimensionality=self._dims)
-        for start in range(0, len(texts), self._batch):
-            batch = list(texts[start : start + self._batch])
-            self._limiter.acquire(len(batch))
-            # One Content per text: gemini-embedding-2 merges a plain list[str] into a single
-            # embedding, while separate Content items get one embedding each (on all models).
-            contents = [self._types.Content(parts=[self._types.Part(text=t)]) for t in batch]
-            response = self._client.models.embed_content(
-                model=self._model, contents=contents, config=config
-            )
-            embeddings = response.embeddings or []
-            if len(embeddings) != len(batch):
-                raise RuntimeError(f"asked for {len(batch)} embeddings, got {len(embeddings)}")
-            vectors.extend(normalize(e.values or []) for e in embeddings)
-        return vectors
 
 
 class CachedEmbedder:

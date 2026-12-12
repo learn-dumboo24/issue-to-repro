@@ -1,0 +1,322 @@
+"""The agent team, driven by a scripted fake of the Messages API. Tools run for real (the sandbox
+runs pytest on the tiny buggy repo from conftest), so the verdicts are real verdicts."""
+
+import json
+from types import SimpleNamespace
+from typing import Any
+
+import anthropic
+import httpx
+import pytest
+
+from issue_to_repro import agents
+from issue_to_repro.config import Settings
+from issue_to_repro.team import (
+    FALLBACK_BETA,
+    MAX_TOOL_RESULT_CHARS,
+    Team,
+    add_user,
+    final_result,
+    run_team,
+    tool_result,
+)
+
+GOOD_TEST = "from demo import add\n\n\ndef test_add():\n    assert add(2, 3) == 5\n"
+PASSING_TEST = "from demo import add\n\n\ndef test_add():\n    assert add(3, 0) == 3\n"
+BUG = {
+    "label": "bug",
+    "evidence": "add() subtracts",
+    "summary": "add(2, 3) returns -1, expected 5",
+    "locations": ["demo/__init__.py:1-2"],
+    "missing": "",
+}
+
+
+def text(t: str) -> SimpleNamespace:
+    return SimpleNamespace(type="text", text=t)
+
+
+_ids = iter(range(10_000))
+
+
+def use(name: str, **args: Any) -> SimpleNamespace:
+    return SimpleNamespace(type="tool_use", id=f"toolu_{next(_ids)}", name=name, input=args)
+
+
+def reply(*blocks: SimpleNamespace, stop: str | None = None, tokens: int = 100) -> Any:
+    calls = any(b.type == "tool_use" for b in blocks)
+    usage = SimpleNamespace(
+        input_tokens=tokens,
+        output_tokens=tokens // 10,
+        cache_creation_input_tokens=0,
+        cache_read_input_tokens=0,
+    )
+    return SimpleNamespace(
+        content=list(blocks), stop_reason=stop or ("tool_use" if calls else "end_turn"), usage=usage
+    )
+
+
+AGENT_BY_SYSTEM = {
+    agents.TRIAGER_SYSTEM: "triager",
+    agents.REPRODUCER_SYSTEM: "reproducer",
+    agents.REVIEWER_SYSTEM: "reviewer",
+    agents.REPORTER_SYSTEM: "reporter",
+}
+
+
+class Script:
+    """Answers each agent's calls from its own queue; records every request."""
+
+    def __init__(self, **queues: list[Any]) -> None:
+        self.queues = {name: list(q) for name, q in queues.items()}
+        self.requests: list[tuple[str, dict[str, Any]]] = []
+
+    def create(self, **kwargs: Any) -> Any:
+        agent = AGENT_BY_SYSTEM[kwargs["system"]]
+        self.requests.append((agent, json.loads(json.dumps(kwargs, default=repr))))
+        queue = self.queues.get(agent) or []
+        if not queue:
+            raise AssertionError(f"unexpected call to {agent}")
+        item = queue.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item(kwargs) if callable(item) else item
+
+    def calls(self, agent: str) -> list[dict[str, Any]]:
+        return [kw for name, kw in self.requests if name == agent]
+
+
+@pytest.fixture
+def settings(workspace) -> Settings:
+    return Settings(max_repro_attempts=3)
+
+
+def prompt(repo) -> str:
+    return f"Reproduce issue o/demo#7. The repository is checked out at {repo}.\nadd() subtracts."
+
+
+def run_repro(repo, code: str) -> SimpleNamespace:
+    return use("run_reproduction", repo_dir=str(repo), test_relpath="test_issue_repro_7.py",
+               test_code=code)  # fmt: skip
+
+
+def test_verified_reproduction_end_to_end(workspace, settings):
+    script = Script(
+        triager=[
+            reply(use("find_code", repo_dir=str(workspace), query="add numbers")),
+            reply(text("Found it."), use("report_triage", **BUG)),
+        ],
+        reproducer=[reply(run_repro(workspace, GOOD_TEST)), reply(text("Reproduced."))],
+        reviewer=[reply(use("submit_review", accept=True, reason="matches", fix=""))],
+        reporter=[reply(text("Verified reproduction: test_issue_repro_7.py"))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    assert run.stopped is None
+    assert run.triage == BUG
+    assert run.accepted is True
+    assert run.final_text == "Verified reproduction: test_issue_repro_7.py"
+    [attempt] = run.repro_results
+    assert attempt["result"]["verdict"] == "reproduced"
+    assert run.llm_calls == 6 and run.prompt_tokens == 600 and run.output_tokens == 60
+    # Haiku: triager x2 and reporter; Opus: reproducer x2 and reviewer. Each 100 in, 10 out.
+    expected = 3 * (100 * 0.10 + 10 * 0.50) / 1e6 + 3 * (100 * 4.0 + 10 * 20.0) / 1e6
+    assert run.cost_usd == pytest.approx(expected)
+    # The reporter is told what the sandbox and reviewer decided, not what a model claimed.
+    facts = script.calls("reporter")[0]["messages"][0]["content"]
+    assert '"verified": true' in facts and GOOD_TEST.splitlines()[0] in facts
+    # The triager's find_code call really ran and found add().
+    assert any("find_code" in line for line in run.trace)
+
+
+def test_requests_use_effort_caching_and_fallbacks_where_supported(workspace, settings):
+    script = Script(
+        triager=[reply(use("report_triage", **{**BUG, "label": "question"}))],
+        reporter=[reply(text("A question, not a bug."))],
+    )
+    run_team(prompt(workspace), settings, script)
+    triage = script.calls("triager")[0]
+    assert triage["model"] == "claude-haiku-5-5"
+    assert triage["output_config"] == {"effort": "low"}
+    assert triage["cache_control"] == {"type": "ephemeral"}
+    assert "fallbacks" not in triage  # Haiku has no server-side fallback
+    names = [t["name"] for t in triage["tools"]]
+    assert names == ["find_code", "search_code", "read_file", "report_triage"]
+    assert all(t["input_schema"]["additionalProperties"] is False for t in triage["tools"])
+    # Opus requests carry the refusal fallback.
+    team = Team(settings, Script(reviewer=[reply(text("ok"))]))
+    team.call("reviewer", "claude-opus-5-5", "high", agents.REVIEWER_SYSTEM, [], [])
+    [request] = team.client.calls("reviewer")
+    assert request["fallbacks"] == "default" and request["betas"] == [FALLBACK_BETA]
+
+
+def test_non_bugs_get_no_reproduction(workspace, settings):
+    script = Script(
+        triager=[reply(use("report_triage", **{**BUG, "label": "feature_request"}))],
+        reporter=[reply(text("Feature request."))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    assert run.repro_results == [] and run.accepted is None
+    assert script.calls("reproducer") == []
+
+
+def test_triager_is_nudged_once_then_the_run_stops(workspace, settings):
+    script = Script(
+        triager=[reply(text("I think it is a bug.")), reply(text("Still thinking."))],
+        reporter=[reply(text("Could not triage."))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    assert run.stopped == "triage_missing"
+    nudge = script.calls("triager")[1]
+    assert nudge["messages"][-1]["content"][-1]["text"] == "Call report_triage now."
+    assert "tools" in nudge and [t["name"] for t in nudge["tools"]] == ["report_triage"]
+
+
+def test_unverified_tests_never_reach_the_reviewer(workspace, settings):
+    script = Script(
+        triager=[reply(use("report_triage", **BUG))],
+        reproducer=[
+            reply(run_repro(workspace, PASSING_TEST)),
+            reply(text("Done.")),
+            reply(run_repro(workspace, GOOD_TEST)),
+            reply(text("Done now.")),
+        ],
+        reviewer=[reply(use("submit_review", accept=True, reason="ok", fix=""))],
+        reporter=[reply(text("report"))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    verdicts = [r["result"]["verdict"] for r in run.repro_results]
+    assert verdicts == ["not_reproduced", "reproduced"]
+    assert len(script.calls("reviewer")) == 1
+    second_round = script.calls("reproducer")[2]["messages"][-1]["content"][-1]["text"]
+    assert "verdict for your last test was not_reproduced" in second_round
+
+
+def test_reviewer_rejection_sends_the_fix_back(workspace, settings):
+    script = Script(
+        triager=[reply(use("report_triage", **BUG))],
+        reproducer=[
+            reply(run_repro(workspace, GOOD_TEST)),
+            reply(text("Done.")),
+            reply(run_repro(workspace, GOOD_TEST)),
+            reply(text("Fixed.")),
+        ],
+        reviewer=[
+            reply(use("submit_review", accept=False, reason="asserts a guess", fix="use 2 and 3")),
+            reply(use("submit_review", accept=True, reason="ok", fix="")),
+        ],
+        reporter=[reply(text("report"))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    assert run.accepted is True
+    feedback = script.calls("reproducer")[2]["messages"][-1]["content"][-1]["text"]
+    assert "rejected the test: asserts a guess" in feedback and "use 2 and 3" in feedback
+    # The reviewer starts fresh each time: no reproducer history in its context.
+    first_review = script.calls("reviewer")[0]["messages"]
+    assert len(first_review) == 1 and GOOD_TEST.splitlines()[-1] in first_review[0]["content"]
+
+
+def test_reproducer_can_give_up(workspace, settings):
+    script = Script(
+        triager=[reply(use("report_triage", **BUG))],
+        reproducer=[reply(use("give_up", reason="Windows only", missing="a Windows runner"))],
+        reporter=[reply(text("Not reproducible here."))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    assert run.repro_results == []
+    facts = script.calls("reporter")[0]["messages"][0]["content"]
+    assert "Windows only" in facts
+
+
+def test_rounds_are_capped(workspace, settings):
+    no_test = reply(text("I could not write one."))
+    script = Script(
+        triager=[reply(use("report_triage", **BUG))],
+        reproducer=[no_test, no_test, no_test],
+        reporter=[reply(text("report"))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    assert len(script.calls("reproducer")) == 3  # max_repro_attempts
+    assert run.final_text == "report"
+    nudge = script.calls("reproducer")[1]["messages"][-1]["content"][-1]["text"]
+    assert nudge.startswith("You did not run a test")
+
+
+def test_tool_budget_returns_an_error_instead_of_running(workspace):
+    settings = Settings(triager_max_tool_calls=1)
+    search = use("search_code", repo_dir=str(workspace), query="add")
+    script = Script(
+        triager=[
+            reply(search, use("search_code", repo_dir=str(workspace), query="sub")),
+            reply(use("report_triage", **BUG)),
+        ]
+    )
+    team = Team(settings, script)
+    messages: list[dict[str, Any]] = [{"role": "user", "content": "go"}]
+    team.loop(
+        "triager", "claude-haiku-5-5", "low", agents.TRIAGER_SYSTEM, ["search_code"],
+        messages, 1, agents.REPORT_TRIAGE,
+    )  # fmt: skip
+    results = messages[2]["content"]
+    assert '"status": "ok"' in results[0]["content"]
+    assert results[1]["is_error"] is True and "budget of 1" in results[1]["content"]
+
+
+def test_call_and_token_budgets_stop_the_run(workspace):
+    endless = [reply(use("search_code", repo_dir=str(workspace), query="add"))] * 10
+    run = run_team(prompt(workspace), Settings(backtest_max_llm_calls=3), Script(triager=endless))
+    assert run.stopped == "llm_call_limit" and run.llm_calls == 3
+
+    big = [reply(use("search_code", repo_dir=str(workspace), query="add"), tokens=300)] * 10
+    run = run_team(prompt(workspace), Settings(backtest_max_tokens=500), Script(triager=big))
+    assert run.stopped == "token_budget" and run.llm_calls == 2
+
+
+def test_refusals_and_api_errors_are_recorded(workspace, settings):
+    script = Script(triager=[reply(text(""), stop="refusal")])
+    assert run_team(prompt(workspace), settings, script).stopped == "refusal (triager)"
+
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    overloaded = anthropic.APIStatusError(
+        "overloaded", response=httpx.Response(529, request=request), body=None
+    )
+    run = run_team(prompt(workspace), settings, Script(triager=[overloaded]))
+    assert run.stopped.startswith("api_error 529")
+
+    with pytest.raises(RuntimeError):
+        run_team(prompt(workspace), settings, Script(triager=[RuntimeError("bug in our code")]))
+
+
+def test_unknown_models_leave_the_run_unpriced(workspace):
+    settings = Settings(triager_model="claude-future-9")
+    script = Script(
+        triager=[reply(use("report_triage", **{**BUG, "label": "duplicate"}))],
+        reporter=[reply(text("dup"))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    assert run.cost_unpriced is True
+
+
+def test_reviewer_that_never_submits_leaves_the_test_unaccepted(workspace, settings):
+    script = Script(
+        triager=[reply(use("report_triage", **BUG))],
+        reproducer=[reply(run_repro(workspace, GOOD_TEST)), reply(text("Done."))],
+        reviewer=[reply(text("Looks fine")), reply(text("Really fine"))],
+        reporter=[reply(text("report"))],
+    )
+    run = run_team(prompt(workspace), settings, script)
+    assert run.accepted is None
+    assert final_result(run)["verified"] is False
+
+
+def test_helpers():
+    long = tool_result("t1", {"status": "ok", "result": "x" * (MAX_TOOL_RESULT_CHARS + 10)})
+    assert long["content"].endswith("[truncated]") and "is_error" not in long
+    messages: list[dict[str, Any]] = [{"role": "user", "content": "start"}]
+    add_user(messages, [{"type": "text", "text": "more"}])
+    assert messages == [
+        {"role": "user", "content": [{"type": "text", "text": "start"}, {"type": "text", "text": "more"}]}
+    ]  # fmt: skip
+    assert final_result(SimpleNamespace(repro_results=[], accepted=None)) == {
+        "verified": False,
+        "verdict": "no_attempt",
+    }

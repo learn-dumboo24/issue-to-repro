@@ -4,7 +4,7 @@ name: Shadow run
 # the results to a review branch. Nothing is posted to those repositories.
 #
 # Two jobs, so no job holds both a write token and the model key:
-# - reproduce: read-only token and the Gemini key. Agent-written tests run only in the Docker
+# - reproduce: read-only token and the Claude API key. Agent-written tests run only in the Docker
 #   sandbox (no network, no credentials).
 # - publish: write access, no model key, runs no code from other repositories.
 on:
@@ -16,9 +16,9 @@ on:
       repos:
         description: "Comma-separated subset of shadow/config.json repos (empty: all)"
         default: ""
-      model:
-        description: "Gemini model for every agent"
-        default: "gemini-3.1-flash-lite"
+      reproducer_model:
+        description: "Claude model for the reproducer and reviewer"
+        default: "claude-opus-5-5"
 
 permissions:
   contents: read
@@ -43,12 +43,12 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3  # no moving v10 tag upstream; pin exact
         with:
           enable-cache: true
-      - name: Check the Gemini key is configured
+      - name: Check the Claude API key is configured
         env:
-          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ -z "$GOOGLE_API_KEY" ]; then
-            echo "::error::Add a GOOGLE_API_KEY repository secret (Settings > Secrets and variables > Actions)."
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add an ANTHROPIC_API_KEY repository secret (Settings > Secrets and variables > Actions)."
             exit 1
           fi
       - name: Install dependencies
@@ -60,12 +60,10 @@ jobs:
           SANDBOX: docker
           PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
           PYTHONDONTWRITEBYTECODE: "1"
-          MODEL_PROVIDER: gemini
-          GOOGLE_GENAI_USE_VERTEXAI: "false"
-          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}  # read-only; raises the API rate limit for listing
-          COORDINATOR_MODEL: ${{ inputs.model }}
-          WORKER_MODEL: ${{ inputs.model }}
+          REPRODUCER_MODEL: ${{ inputs.reproducer_model }}
+          REVIEWER_MODEL: ${{ inputs.reproducer_model }}
           PER_REPO: ${{ inputs.per_repo }}
           REPOS: ${{ inputs.repos }}
         run: |

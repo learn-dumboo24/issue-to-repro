@@ -1,3 +1,12 @@
 [
-  {"repo": "pallets/click", "since": "2019-01-01", "name": "click"}
+  {"repo": "pallets/click", "since": "2019-01-01", "name": "click"},
+  {"repo": "pallets/jinja", "since": "2021-01-01", "name": "jinja"},
+  {"repo": "pallets/flask", "since": "2021-01-01", "name": "flask"},
+  {"repo": "pallets/werkzeug", "since": "2021-01-01", "name": "werkzeug"},
+  {"repo": "python-attrs/attrs", "since": "2021-01-01", "name": "attrs"},
+  {"repo": "fastapi/typer", "since": "2021-01-01", "name": "typer"},
+  {"repo": "more-itertools/more-itertools", "since": "2021-01-01", "name": "more-itertools"},
+  {"repo": "marshmallow-code/marshmallow", "since": "2021-01-01", "name": "marshmallow"},
+  {"repo": "python-poetry/tomlkit", "since": "2021-01-01", "name": "tomlkit"},
+  {"repo": "Textualize/rich", "since": "2021-01-01", "name": "rich"}
 ]

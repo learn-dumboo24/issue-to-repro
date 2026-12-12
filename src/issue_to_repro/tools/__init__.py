@@ -1,5 +1,9 @@
 """Agent tools. Each wrapper turns bad input into an explicit error result the model can act on,
-instead of crashing the run; nothing is swallowed silently."""
+instead of crashing the run; nothing is swallowed silently.
+
+`TOOL_SCHEMAS` describes each tool to Claude; `call_tool` runs one by name. Logic stays in plain
+functions (code_search, sandbox, github) so it is testable without any model.
+"""
 
 from collections.abc import Callable
 from typing import Any
@@ -26,6 +30,13 @@ def search_code_tool(repo_dir: str, query: str) -> dict[str, Any]:
     return _guard(search_code, repo_dir, query)
 
 
+def find_code_tool(repo_dir: str, query: str) -> dict[str, Any]:
+    """Rank the checkout's functions and classes by relevance to a description (BM25)."""
+    from ..retrieval.search import find_code
+
+    return _guard(find_code, repo_dir, query)
+
+
 def read_file_tool(
     repo_dir: str, path: str, start_line: int = 1, end_line: int = 0
 ) -> dict[str, Any]:
@@ -34,21 +45,101 @@ def read_file_tool(
     return _guard(read_file, repo_dir, path, start_line, end_line or None)
 
 
-def semantic_search_tool(repo_dir: str, query: str) -> dict[str, Any]:
-    """Search a checkout by meaning: describe the behaviour or concept (e.g. "wraps help text at
-    hyphens"). Returns the best-matching functions and classes with file and line ranges. If it
-    reports an error, use search_code_tool instead."""
-    from google.genai import errors
-
-    from ..retrieval.search import semantic_search
-
-    try:
-        return _guard(semantic_search, repo_dir, query)
-    except errors.APIError as exc:  # quota or overload: report it, let the agent fall back
-        return {"status": "error", "error": f"embedding API {exc.code}: {exc.status}"}
-
-
 def run_reproduction_tool(repo_dir: str, test_relpath: str, test_code: str) -> dict[str, Any]:
     """Write a pytest file named test_issue_repro*.py into the checkout and run it several
     times. The verdict is "reproduced" only if it fails, for a real reason, on every run."""
     return _guard(run_reproduction, repo_dir, test_relpath, test_code)
+
+
+def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False,
+    }
+
+
+_REPO_DIR = {"type": "string", "description": "Path of the checkout, as given in the task"}
+
+TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
+    "find_code": {
+        "name": "find_code",
+        "description": (
+            "Rank the checkout's functions and classes by how well they match a plain-language "
+            "description of the behaviour (BM25). Returns file, line range and name for the best "
+            "matches. Use it first to find where the reported behaviour lives."
+        ),
+        "input_schema": _schema(
+            {
+                "repo_dir": _REPO_DIR,
+                "query": {"type": "string", "description": "Words describing the behaviour"},
+            },
+            ["repo_dir", "query"],
+        ),
+    },
+    "search_code": {
+        "name": "search_code",
+        "description": (
+            "Find an exact identifier or string in the checkout (case-sensitive substring). "
+            "Returns file, line and text for each hit. The query is plain text, never a command."
+        ),
+        "input_schema": _schema(
+            {"repo_dir": _REPO_DIR, "query": {"type": "string"}}, ["repo_dir", "query"]
+        ),
+    },
+    "read_file": {
+        "name": "read_file",
+        "description": (
+            "Read numbered lines of a file in the checkout, at most 200 per call. `path` is "
+            "relative to the checkout root; end_line 0 reads as far as the limit allows."
+        ),
+        "input_schema": _schema(
+            {
+                "repo_dir": _REPO_DIR,
+                "path": {"type": "string"},
+                "start_line": {"type": "integer"},
+                "end_line": {"type": "integer"},
+            },
+            ["repo_dir", "path", "start_line", "end_line"],
+        ),
+    },
+    "run_reproduction": {
+        "name": "run_reproduction",
+        "description": (
+            "Write a pytest file into the checkout and run it several times in the sandbox. The "
+            "file name must match test_issue_repro*.py. Returns the verdict: reproduced (every "
+            "test fails on every run), not_reproduced, flaky, or invalid (import or collection "
+            "errors, or some tests pass), with the failure output."
+        ),
+        "input_schema": _schema(
+            {
+                "repo_dir": _REPO_DIR,
+                "test_relpath": {
+                    "type": "string",
+                    "description": "Path relative to the checkout, e.g. test_issue_repro_123.py",
+                },
+                "test_code": {"type": "string", "description": "The whole pytest file"},
+            },
+            ["repo_dir", "test_relpath", "test_code"],
+        ),
+    },
+}
+
+TOOL_FUNCTIONS: dict[str, Callable[..., dict[str, Any]]] = {
+    "find_code": find_code_tool,
+    "search_code": search_code_tool,
+    "read_file": read_file_tool,
+    "run_reproduction": run_reproduction_tool,
+}
+
+
+def call_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Run one tool by name. Unknown tools and wrong arguments become error results."""
+    fn = TOOL_FUNCTIONS.get(name)
+    if fn is None:
+        return {"status": "error", "error": f"unknown tool {name!r}"}
+    try:
+        return fn(**args)
+    except TypeError as exc:  # missing or unexpected arguments from the model
+        return {"status": "error", "error": f"bad arguments for {name}: {exc}"}
