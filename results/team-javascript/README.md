@@ -6,10 +6,10 @@ issue that maintainers later fixed. The team got the issue and the code as it wa
 with the history hidden. A test only counts as **verified** when it fails on that code and passes
 once the maintainers' real fix is applied.
 
-> **Later runs:** after the fixes this run led to, the team ran on 200 more issues it had not seen.
+> **Later runs:** after the fixes this run led to, the team ran on 250 more issues it had not seen.
 > On run 3, 31 of 32 claimed tests are confirmed by the real fix (97%); on run 4, 27 of 31 (87%);
-> on run 5, 18 of 20 (90%). See [runs 2 and 3](run-3/README.md), [run 4](run-4/README.md) and
-> [run 5](run-5/README.md).
+> on run 5, 18 of 20 (90%); on run 6, 22 of 27 (81%). See [runs 2 and 3](run-3/README.md),
+> [run 4](run-4/README.md), [run 5](run-5/README.md) and [run 6](run-6/README.md).
 
 **33 of 37 tests the team claimed are confirmed by the real fix (89%, 95% CI 75% to 96%), and 33
 of 50 issues end with a verified test (66%). An independent review found 19 of 20 confirmed tests

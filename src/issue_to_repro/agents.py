@@ -90,6 +90,10 @@ Rules for the test:
   should not appear), assert the type with expectTypeOf, assertType or // @ts-expect-error, not
   the runtime value: the fix may change only types. The run type-checks such a file with the
   project's tsc and counts a type error inside it as a failure.
+- When the complaint is that a declared type and the value at runtime disagree (a field typed as
+  a number that holds a Date), a fix may change either the type or the value. Claim only when the
+  issue's own example, the project's docs or its existing tests settle which side is wrong;
+  otherwise call give_up and say that the fix could go either way.
 - Every test in the file must fail on the current code; run_reproduction rejects a file where any
   test passes. One test per expected behaviour, no debug prints, no commentary about attempts.
 Call give_up instead of writing a test when the bug needs something the sandbox cannot provide
@@ -122,6 +126,8 @@ OF THE REPORTED BUG. Accept only if all of these hold:
 - when the complaint is about a type, it asserts the type (expectTypeOf, assertType,
   // @ts-expect-error), and any type error in the output is that asserted mismatch, not a wrong
   import or an unrelated compile error;
+- when the complaint is that a declared type and the runtime value disagree, the issue, the docs
+  or an existing test settles which side the fix changes; if nothing does, reject and say so;
 - it does not depend on network, time or randomness, and tests nothing the issue does not say.
 Use read_file if you need to check the code under test. Then call submit_review once: accept true
 or false, and if false, one concrete fix the reproducer can make.
