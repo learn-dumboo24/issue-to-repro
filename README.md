@@ -17,11 +17,11 @@ before it is posted.
 claimed tests are confirmed by the maintainers' real fix (97%), 70 of 106 issues end with a
 verified test (66%), and all 106 checkouts ran with no setup. Estimated cost and time: about
 $0.27 and 4 minutes per issue at the median.** On JavaScript and TypeScript projects
-(vitest and jest), the last four runs of 50 new issues each: 98 of 110 claimed tests confirmed
-by the real fix (89%; 97%, 87%, 90%, 81%), 181 of 200 checkouts ran with no setup, $0.32 to $0.38
-and 4.3 to 5.2 minutes of model time per issue at the median.
+(vitest and jest), the last five runs of about 50 new issues each: 119 of 132 claimed tests
+confirmed by the real fix (90%; 97%, 87%, 90%, 81%, 95%), 226 of 247 checkouts ran with no setup,
+$0.32 to $0.46 and 4.3 to 5.8 minutes of model time per issue at the median.
 [Results and what went wrong](results/team-opus/README.md) ·
-[JavaScript results](results/team-javascript/run-6/README.md) ·
+[JavaScript results](results/team-javascript/run-7/README.md) ·
 [Cost and time estimate](results/team-opus/cost-and-time.md) ·
 [Product bars and roadmap](docs/PRODUCT.md)
 
@@ -160,6 +160,7 @@ The same cases can also be run by agents that call the tools through the CLI:
 |---|---|---|---|---|
 | Opus 5.5 team, current rules ([details](results/team-opus/README.md)) | 106 (9 repos) | 72 | 70 (97%) | 66% |
 | Opus 5.5 team, first rules | 106 (9 repos) | 66 | 64 (97%) | 60% |
+| Opus 5.5 team, JavaScript and TypeScript, run 7 ([details](results/team-javascript/run-7/README.md)) | 47 (7 repos) | 22 | 21 (95%) | 45% |
 | Opus 5.5 team, JavaScript and TypeScript, run 6 ([details](results/team-javascript/run-6/README.md)) | 50 (7 repos) | 27 | 22 (81%) | 44% |
 | Opus 5.5 team, JavaScript and TypeScript, run 5 ([details](results/team-javascript/run-5/README.md)) | 50 (7 repos) | 20 | 18 (90%) | 36% |
 | Opus 5.5 team, JavaScript and TypeScript, run 4 ([details](results/team-javascript/run-4/README.md)) | 50 (6 repos) | 31 | 27 (87%) | 54% |

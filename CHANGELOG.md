@@ -40,6 +40,9 @@ All notable changes are listed here. The format follows
 - JavaScript backtest 6 on 50 new issues: 22 of 27 claimed tests confirmed (81%); three misses
   are dayjs fixes that left the reporter's own example failing
   ([`results/team-javascript/run-6/`](results/team-javascript/run-6/README.md)).
+- JavaScript backtest 7 on 47 new issues: 21 of 22 claimed tests confirmed (95%); $0.46 and 5.8
+  minutes of model time per issue at the median
+  ([`results/team-javascript/run-7/`](results/team-javascript/run-7/README.md)).
 - **Dataset mining follows squash merges.** A commit that names only its pull request
   ("Fix x (#456)") is linked to the one issue that pull request's description closes, so
   projects that squash-merge yield cases too. The JavaScript datasets grow from 233 to 397
