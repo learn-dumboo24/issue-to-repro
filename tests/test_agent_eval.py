@@ -194,3 +194,19 @@ def test_an_unsupported_test_runner_is_a_setup_error(
     monkeypatch.setattr(agent_eval, "prepare_checkout", node_test)
     [row] = agent_eval.prepare([case], history[0], tmp_path / "eval", tmp_path / "ws")
     assert row["setup_error"].startswith("UnsupportedProject: no package.json")
+
+
+def test_prepare_records_an_install_timeout_and_goes_on(
+    backtest_setup, history, monkeypatch, tmp_path
+):
+    case, _, _ = backtest_setup
+    calls = []
+
+    def slow_install(source, c, workspace_root):
+        calls.append(c.case_id)
+        raise subprocess.TimeoutExpired(["npm", "ci"], 900, stderr=b"partial")
+
+    monkeypatch.setattr(agent_eval, "prepare_checkout", slow_install)
+    rows = agent_eval.prepare([case, case], history[0], tmp_path / "eval", tmp_path / "ws")
+    assert len(calls) == 2
+    assert rows[0]["setup_error"].startswith("TimeoutExpired: Command '['npm', 'ci']' timed out")

@@ -55,8 +55,15 @@ def prepare(
         row: dict[str, Any] = {"case_id": case.case_id, "case_dir": str(case_dir.resolve())}
         try:
             checkout = prepare_checkout(source, case, workspace_root)
-        except (subprocess.CalledProcessError, OSError, UnsupportedProject) as exc:
-            detail = getattr(exc, "stderr", "") or str(exc)
+        except (
+            subprocess.CalledProcessError,
+            subprocess.TimeoutExpired,
+            OSError,
+            UnsupportedProject,
+        ) as exc:
+            # One slow install must not stop the cases after it.
+            stderr = getattr(exc, "stderr", None)
+            detail = stderr if isinstance(stderr, str) and stderr else str(exc)
             row["setup_error"] = f"{type(exc).__name__}: {detail}"[:2_000]
         else:
             hide_git(checkout)

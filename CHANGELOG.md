@@ -33,6 +33,13 @@ All notable changes are listed here. The format follows
 - **A type error that ts-jest reports in the test file is a failure**, not a load error, so a
   type-level test in a ts-jest project counts (immer#512, #785, #839).
 - A checkout whose tests use a runner other than vitest or jest is recorded as a setup error.
+- An install that times out is recorded as a setup error for that case; preparing the cases after
+  it goes on.
+- When a declared type and its runtime value disagree and nothing in the issue, the docs or the
+  existing tests says which side is wrong, the reproducer gives up and the reviewer rejects.
+- JavaScript backtest 6 on 50 new issues: 22 of 27 claimed tests confirmed (81%); three misses
+  are dayjs fixes that left the reporter's own example failing
+  ([`results/team-javascript/run-6/`](results/team-javascript/run-6/README.md)).
 - **Dataset mining follows squash merges.** A commit that names only its pull request
   ("Fix x (#456)") is linked to the one issue that pull request's description closes, so
   projects that squash-merge yield cases too. The JavaScript datasets grow from 233 to 397
