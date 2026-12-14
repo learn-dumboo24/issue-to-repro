@@ -58,6 +58,9 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- JavaScript test runs no longer set `CI`. immutable-js maps `import ... from 'immutable'` to an
+  unbuilt `dist/` file when `CI` is set, so a test written the way its users import the library
+  could not load. Watch mode stays off through `jest --ci` and `vitest run`.
 - The triager labels a request to add an API, match another library or change only documentation
   as a feature request, even when its title reads like a bug (remeda#822). The reproducer gives up
   when an existing project test pins the behaviour the issue calls wrong (zod#4872), imports the

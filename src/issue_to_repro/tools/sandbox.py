@@ -117,14 +117,17 @@ def run_reproduction(repo_dir: str, test_relpath: str, test_code: str) -> dict[s
 
 
 # Node options from the host (a proxy CA flag, a memory cap) are not the project's, and some
-# are refused in worker threads, which old vitest uses for every test file.
-HOST_NODE_VARIABLES = ("NODE_OPTIONS",)
+# are refused in worker threads, which old vitest uses for every test file. CI is left out
+# too: a test run should see what a developer's run sees, and some projects resolve their
+# own package to a build that only CI makes (immutable-js maps 'immutable' to dist/ when CI
+# is set). Watch mode is already off: jest gets --ci and vitest runs with `run`.
+HOST_NODE_VARIABLES = ("NODE_OPTIONS", "CI")
 
 
 def node_test_env() -> dict[str, str]:
-    """The environment for a JavaScript test run: the host's, minus its Node options."""
+    """The environment for a JavaScript test run: the host's, minus its Node options and CI."""
     env = {k: v for k, v in os.environ.items() if k not in HOST_NODE_VARIABLES}
-    return {**env, "CI": "true", "FORCE_COLOR": "0", "NO_COLOR": "1"}
+    return {**env, "FORCE_COLOR": "0", "NO_COLOR": "1"}
 
 
 def rerun_test(repo_dir: str, test_relpath: str) -> dict[str, Any]:

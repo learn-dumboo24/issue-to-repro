@@ -151,8 +151,6 @@ def node_docker_command(
         "-e",
         "HOME=/tmp",
         "-e",
-        "CI=true",
-        "-e",
         f"CHECKOUT={root}",
         "-e",
         f"SUBDIR={subdir}",

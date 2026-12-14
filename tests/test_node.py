@@ -217,6 +217,7 @@ def test_node_docker_command_keeps_the_checkout_read_only(tmp_path):
     command = node_docker_command(root, [str(binary), "x"], settings, "n", 30)
     assert f"{root}:{root}:ro" in command and "--network" in command and "none" in command
     assert command[-2:] == [str(binary), "x"]
+    assert "CI=true" not in command
 
 
 def test_era_and_install_commands(tmp_path):
@@ -352,7 +353,14 @@ def test_host_node_options_stay_out_of_test_runs(monkeypatch):
     monkeypatch.setenv("NODE_OPTIONS", "--use-openssl-ca")
     env = node_test_env()
     assert "NODE_OPTIONS" not in env
-    assert env["CI"] == "true"
+
+
+def test_test_runs_do_not_claim_to_be_ci(monkeypatch):
+    """immutable-js resolves its own package to an unbuilt dist/ file when CI is set."""
+    from issue_to_repro.tools.sandbox import node_test_env
+
+    monkeypatch.setenv("CI", "true")
+    assert "CI" not in node_test_env()
 
 
 def _write(path: Path, data: dict) -> None:
