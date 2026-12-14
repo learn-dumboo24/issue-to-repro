@@ -63,6 +63,10 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- The reproducer bounds a hang, an endless re-render or a leak inside the test (a component
+  that counts its renders and throws past a limit), so the test fails instead of timing out or
+  running out of memory. jotai#304, lost in run 8 this way, now ends with a test the real fix
+  confirms; jotai#1392 still runs out of memory before the bound is reached.
 - The fix check now applies a fix's TypeScript declaration files (`index.d.ts`) along with its
   other source files. They had been dropped, so a test of a type bug failed on the real fix
   (redux#3482). A tsd type test (`*.test-d.ts`) now counts as a test file, not source. The
