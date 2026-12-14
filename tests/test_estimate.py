@@ -33,11 +33,22 @@ def test_a_bug_runs_every_agent(tmp_path, workspace):
     row = estimate_case(case_dir(tmp_path, workspace), Settings(), Assumptions())
     assert set(row["per_agent"]) == {"triager", "reproducer", "reviewer", "reporter"}
     reproducer = row["per_agent"]["reproducer"]
-    # one read and one reproduction: two calls, the second reading the first from the cache
-    assert reproducer["calls"] == 2 and reproducer["cache_read_tokens"] > 0
+    # The triager's read is handed over, so the reproducer only runs the test: one call.
+    assert reproducer["calls"] == 1 and row["per_agent"]["triager"]["calls"] == 2
+    assert reproducer["input_tokens"] > row["per_agent"]["triager"]["input_tokens"] / 2
     assert row["total"]["cost_usd"] == pytest.approx(
         sum(a["cost_usd"] for a in row["per_agent"].values())
     )
+
+
+def test_reads_past_the_triager_budget_are_the_reproducers(tmp_path, workspace):
+    d = case_dir(tmp_path, workspace)
+    log = [json.loads(line) for line in (d / "tools.jsonl").read_text().splitlines()]
+    read = log[0]
+    (d / "tools.jsonl").write_text("".join(json.dumps(r) + "\n" for r in [read] * 3 + log[1:]))
+    row = estimate_case(d, Settings(triager_max_tool_calls=2), Assumptions())
+    assert row["per_agent"]["triager"]["calls"] == 3  # two reads and its report
+    assert row["per_agent"]["reproducer"]["calls"] == 2  # the third read and the test
 
 
 def test_a_feature_request_stops_after_triage(tmp_path, workspace):

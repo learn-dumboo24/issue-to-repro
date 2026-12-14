@@ -11,6 +11,7 @@ until the call limit. The verdict comes from the sandbox (`run_reproduction`), n
 text: the reviewer is only asked about a test the sandbox already verified, and can only reject it.
 """
 
+import json
 from typing import Any
 
 MISSING_ITEMS = [
@@ -236,5 +237,24 @@ SUBMIT_REPORT: dict[str, Any] = {
 }
 
 TRIAGER_TOOLS = ["find_code", "search_code", "read_file"]
+
+
+def code_already_read(reads: list[tuple[str, dict[str, Any], str]]) -> str:
+    """The triager's search and read results, handed to the reproducer so it need not repeat them.
+
+    Each read is (tool name, its arguments, its result as the model saw it)."""
+    if not reads:
+        return ""
+    header = (
+        "\n\nCode the triager already read (the tool results it saw; read more only for what this "
+        "does not show):"
+    )
+    parts = [header]
+    for name, args, body in reads:
+        shown = {k: v for k, v in args.items() if k != "repo_dir"}
+        parts.append(f"\n### {name} {json.dumps(shown, ensure_ascii=False)}\n{body}")
+    return "\n".join(parts)
+
+
 REPRODUCER_TOOLS = ["find_code", "search_code", "read_file", "run_reproduction"]
 REVIEWER_TOOLS = ["read_file"]
