@@ -1,0 +1,1 @@
+{"case": "immutable-js/immutable-js#1731", "verdict": "correct", "reason": "The test builds a Map from a plain object with a symbol key through the public constructor and checks that the entry is kept (size 1, get returns 5), which is exactly the behaviour the issue reports and nothing more.", "edit": ""}

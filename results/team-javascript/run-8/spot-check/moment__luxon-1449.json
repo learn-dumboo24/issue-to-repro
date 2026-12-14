@@ -1,0 +1,1 @@
+{"case": "moment/luxon#1449", "verdict": "correct", "reason": "It reproduces the issue's exact call (fromObject with year 1000000 under throwOnInvalid) through the public API, asserts only that it throws, and restores the setting in finally, mirroring the maintainers' own test.", "edit": ""}

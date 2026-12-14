@@ -1,0 +1,1 @@
+{"case": "moment/luxon#809", "verdict": "correct", "reason": "It reproduces the issue's exact scenario through the public API (P1W plus a zero-millisecond duration yields an extra milliseconds: 0 key) and asserts only that equals returns true, which fails before the fix and passes after it.", "edit": ""}

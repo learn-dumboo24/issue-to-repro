@@ -63,6 +63,8 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- A type-level test holds only the types and the assertion: no rendering, store or other runtime
+  setup, and no compiler harness of its own (two of four edits in run 8's spot check).
 - The reproducer bounds a hang, an endless re-render or a leak inside the test (a component
   that counts its renders and throws past a limit), so the test fails instead of timing out or
   running out of memory. jotai#304, lost in run 8 this way, now ends with a test the real fix

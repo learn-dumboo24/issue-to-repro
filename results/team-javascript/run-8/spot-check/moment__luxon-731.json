@@ -1,0 +1,1 @@
+{"case": "moment/luxon#731", "verdict": "correct", "reason": "It parses the exact input from the issue, PT1000000000S, through the public Duration.fromISO API and asserts the duration is valid, which is what the issue expects (invalid === null). It fails before the regex widening and passes after, with no extra assertions.", "edit": ""}

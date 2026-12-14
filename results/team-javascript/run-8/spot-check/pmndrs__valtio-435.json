@@ -1,0 +1,1 @@
+{"case": "pmndrs/valtio#435", "verdict": "correct", "reason": "It reproduces the issue's exact computed (returning s.data whole when filter is empty) through the public proxyWithComputed API, primes the cached value, mutates data, and asserts the computed value updates; this fails on the stale proxy-compare cache and passes once get recomputes from the snapshot.", "edit": ""}
