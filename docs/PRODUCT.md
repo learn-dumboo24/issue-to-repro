@@ -23,11 +23,11 @@ each with a measurable bar:
 
 | # | Quality | Bar | Today |
 |---|---|---|---|
-| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | Python: 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos; 16 of 20 sampled tests committable as written ([spot check](../results/team-opus/spot-check.md)). JavaScript: run 3, 31 of 32 (97%) confirmed, 18 of 20 committable as written, 0 wrong; run 4, 27 of 31 (87%); run 5, 18 of 20 (90%); run 6, 22 of 27 (81%), three of the five misses dayjs fixes that left the reporter's own example failing; run 7, 21 of 22 (95%); 119 of 132 (90%) over runs 3 to 7 ([run 3](../results/team-javascript/run-3/README.md), [run 4](../results/team-javascript/run-4/README.md), [run 5](../results/team-javascript/run-5/README.md), [run 6](../results/team-javascript/run-6/README.md), [run 7](../results/team-javascript/run-7/README.md)). Met on run 7, not yet steady across runs on JavaScript. Human review still to do |
-| 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | Python: 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos. JavaScript, run 7: 21 of 33 bugs (64%); 10 repos over seven runs |
-| 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of projects with no config file | 106 of 106 Python and 236 of 250 JavaScript checkouts built and ran a test with no config (the newest zod pins a package manager pnpm cannot follow) |
-| 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 Python and 38 of 39 JavaScript issues with no test claimed, by an automatic check; human review still to do |
-| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Python: estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)). JavaScript: runs 3 and 4, $0.32 and 4.3 to 4.4 minutes of model time; run 5, $0.38 and 5.2 minutes; run 6, $0.38 and 5.0 minutes; run 7, $0.46 and 5.8 minutes. The reproducer now starts with what the triager read instead of reading it again: estimated on the same recorded steps, run 7 comes to $0.26 and 3.2 minutes, run 6 to $0.23 and 3.0 minutes. Met on the estimate; the next run on new issues checks it |
+| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | Python: 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos; 16 of 20 sampled tests committable as written ([spot check](../results/team-opus/spot-check.md)). JavaScript: run 3, 31 of 32 (97%) confirmed, 18 of 20 committable as written, 0 wrong; run 4, 27 of 31 (87%); run 5, 18 of 20 (90%); run 6, 22 of 27 (81%), three of the five misses dayjs fixes that left the reporter's own example failing; run 7, 21 of 22 (95%); run 8, five new repositories, 28 of 28 (100%); 49 of 50 (98%) over runs 7 and 8 and 147 of 160 (92%) over runs 3 to 8 ([run 3](../results/team-javascript/run-3/README.md), [run 4](../results/team-javascript/run-4/README.md), [run 5](../results/team-javascript/run-5/README.md), [run 6](../results/team-javascript/run-6/README.md), [run 7](../results/team-javascript/run-7/README.md), [run 8](../results/team-javascript/run-8/README.md)). Met on runs 7 and 8 on the fix check. Human review still to do |
+| 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | Python: 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos. JavaScript, run 8: 28 of 40 bugs (70%), 33 of 40 (82%) with the immutable-js rerun; 15 repos over eight runs |
+| 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of projects with no config file | 106 of 106 Python and 286 of 300 JavaScript checkouts built and ran a test with no config (the newest zod pins a package manager pnpm cannot follow) |
+| 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 Python and 60 of 61 JavaScript issues with no test claimed, by an automatic check; human review still to do |
+| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Python: estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)). JavaScript: runs 3 and 4, $0.32 and 4.3 to 4.4 minutes of model time; run 5, $0.38 and 5.2 minutes; run 6, $0.38 and 5.0 minutes; run 7, $0.46 and 5.8 minutes; run 8, with the reproducer starting from what the triager read, $0.22 and 2.9 minutes (3.8 minutes per bug). Met |
 
 Plus two that are not optional: issue text is treated as untrusted input, and the code under test
 runs in a locked-down sandbox.
@@ -60,11 +60,11 @@ our own sandbox and the flow is controlled in code.
 | 3. Zero-setup environments (done) | Detects uv, pip, Poetry, Hatch, tox and nox setups; installs test extras; caches environments per commit | 3 |
 | 4. Useful non-reproductions (done) | Structured reports: code located, what was tried, what is missing, a drafted question for the reporter | 4 |
 | **5. One-step install (built, not yet run live)** | A GitHub Action any repo can add with its own Anthropic key: `/repro` comment trigger, maintainer approval, nothing posted without it | Makes 1 to 5 usable |
-| 6. Beyond Python (done: 347 issues over seven runs, 10 repos) | JavaScript and TypeScript with vitest or jest, npm, pnpm and yarn lockfiles, monorepos, the Node release of the commit's era, type-level bugs checked with the project's `tsc` | 1, 2, 3, 5 |
+| 6. Beyond Python (done: 397 issues over eight runs, 15 repos) | JavaScript and TypeScript with vitest or jest, npm, pnpm and yarn lockfiles, monorepos, the Node release of the commit's era, type-level bugs checked with the project's `tsc` | 1, 2, 3, 5 |
 
 Results per repository are in [results/team-opus](../results/team-opus/README.md) and
 [results/team-javascript](../results/team-javascript/README.md) (runs 2 and 3:
-[run-3](../results/team-javascript/run-3/README.md), run 4: [run-4](../results/team-javascript/run-4/README.md), run 5: [run-5](../results/team-javascript/run-5/README.md), run 6: [run-6](../results/team-javascript/run-6/README.md), run 7: [run-7](../results/team-javascript/run-7/README.md)).
+[run-3](../results/team-javascript/run-3/README.md), run 4: [run-4](../results/team-javascript/run-4/README.md), run 5: [run-5](../results/team-javascript/run-5/README.md), run 6: [run-6](../results/team-javascript/run-6/README.md), run 7: [run-7](../results/team-javascript/run-7/README.md), run 8: [run-8](../results/team-javascript/run-8/README.md)).
 
 What the JavaScript runs say to do next: the first run's misses were tests asserting more than the
 reported symptom, so the reproducer now asserts only the symptom, and type-level bugs are checked
@@ -81,8 +81,13 @@ pinned one form of a fix where the maintainers chose another (the reproducer now
 type and its runtime value disagree and nothing says which is wrong). Run 7 reached 95% (21 of
 22); its one miss expected a type error that TypeScript does not give for an object returned
 from a callback. The reproducer took 5.3 of the 6.4 minutes a bug
-needed, mostly reading again what the triager had read; it now starts with those results, which
-brings a bug to about 4 minutes. A human review of a sample is still to do.
+needed, mostly reading again what the triager had read; it now starts with those results. Run 8,
+on five repositories the team had never seen, confirmed 28 of 28 claims at 2.9 minutes and $0.22
+per issue (3.8 minutes per bug). It also found two problems in the harness, now fixed: test runs
+set `CI`, which made immutable-js load a build that does not exist, and the fix check left out
+`.d.ts` files. Its two remaining kinds of lost bug are hangs and leaks, where a test written as
+the reporter shows it never finishes, and issues with too little to go on. A human review of a
+sample is still to do.
 
 Shadow runs on open issues continue after every step, with a written review, so the trust number
 is measured on issues no model has seen fixed.
