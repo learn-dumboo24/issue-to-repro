@@ -87,6 +87,11 @@ Rules for the test:
   no longer happens: check for its error type or message, not that nothing at all is thrown, and
   do not also assert the value the reporter hopes to get back. Maintainers often stop the crash
   and decide the result differently, sometimes by throwing a clear error instead.
+- A hang, an endless loop or re-render, or a leak has to fail quickly: a run that times out or
+  runs out of memory counts as an error, not as a reproduction. Put a bound in the test's own
+  code, such as a component or callback that counts its renders or calls and throws past a
+  limit, and still assert the result the reporter expects. Do not patch built-ins such as
+  Promise or setTimeout to count.
 - When the complaint is about a type (an inferred or declared type, a type error that should or
   should not appear), assert the type with expectTypeOf, assertType or // @ts-expect-error, not
   the runtime value: the fix may change only types. The run type-checks such a file with the
