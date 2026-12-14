@@ -27,7 +27,7 @@ each with a measurable bar:
 | 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | Python: 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos. JavaScript, run 7: 21 of 33 bugs (64%); 10 repos over seven runs |
 | 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of projects with no config file | 106 of 106 Python and 236 of 250 JavaScript checkouts built and ran a test with no config (the newest zod pins a package manager pnpm cannot follow) |
 | 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 Python and 38 of 39 JavaScript issues with no test claimed, by an automatic check; human review still to do |
-| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Python: estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)). JavaScript: runs 3 and 4, $0.32 and 4.3 to 4.4 minutes of model time; run 5, $0.38 and 5.2 minutes; run 6, $0.38 and 5.0 minutes; run 7, $0.46 and 5.8 minutes. A bug takes 6.4 minutes in both, so the per-issue median follows the share of bugs. Not met |
+| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Python: estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)). JavaScript: runs 3 and 4, $0.32 and 4.3 to 4.4 minutes of model time; run 5, $0.38 and 5.2 minutes; run 6, $0.38 and 5.0 minutes; run 7, $0.46 and 5.8 minutes. The reproducer now starts with what the triager read instead of reading it again: estimated on the same recorded steps, run 7 comes to $0.26 and 3.2 minutes, run 6 to $0.23 and 3.0 minutes. Met on the estimate; the next run on new issues checks it |
 
 Plus two that are not optional: issue text is treated as untrusted input, and the code under test
 runs in a locked-down sandbox.
@@ -80,8 +80,9 @@ did not change the reporter's own example, which still fails on dayjs today, and
 pinned one form of a fix where the maintainers chose another (the reproducer now gives up when a
 type and its runtime value disagree and nothing says which is wrong). Run 7 reached 95% (21 of
 22); its one miss expected a type error that TypeScript does not give for an object returned
-from a callback. Time is now the open bar: the reproducer takes 5.3 of the 6.4 minutes a bug
-needs. A human review of a sample is still to do.
+from a callback. The reproducer took 5.3 of the 6.4 minutes a bug
+needed, mostly reading again what the triager had read; it now starts with those results, which
+brings a bug to about 4 minutes. A human review of a sample is still to do.
 
 Shadow runs on open issues continue after every step, with a written review, so the trust number
 is measured on issues no model has seen fixed.

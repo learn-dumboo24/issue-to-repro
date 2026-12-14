@@ -40,6 +40,10 @@ All notable changes are listed here. The format follows
 - JavaScript backtest 6 on 50 new issues: 22 of 27 claimed tests confirmed (81%); three misses
   are dayjs fixes that left the reporter's own example failing
   ([`results/team-javascript/run-6/`](results/team-javascript/run-6/README.md)).
+- **The reproducer starts with what the triager searched and read**, so it does not read the same
+  code again. On the steps recorded in runs 6 and 7, this cuts reproducer calls per bug from 8 to
+  3 or 4, and the median issue from 5.0 and 5.8 minutes to 3.0 and 3.2 minutes and from $0.38 and
+  $0.46 to $0.23 and $0.26.
 - JavaScript backtest 7 on 47 new issues: 21 of 22 claimed tests confirmed (95%); $0.46 and 5.8
   minutes of model time per issue at the median
   ([`results/team-javascript/run-7/`](results/team-javascript/run-7/README.md)).

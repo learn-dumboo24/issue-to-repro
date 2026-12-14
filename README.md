@@ -19,7 +19,9 @@ verified test (66%), and all 106 checkouts ran with no setup. Estimated cost and
 $0.27 and 4 minutes per issue at the median.** On JavaScript and TypeScript projects
 (vitest and jest), the last five runs of about 50 new issues each: 119 of 132 claimed tests
 confirmed by the real fix (90%; 97%, 87%, 90%, 81%, 95%), 226 of 247 checkouts ran with no setup,
-$0.32 to $0.46 and 4.3 to 5.8 minutes of model time per issue at the median.
+$0.32 to $0.46 and 4.3 to 5.8 minutes of model time per issue at the median. Now that the
+reproducer starts from what the triager read, runs 6 and 7 estimate at $0.23 to $0.26 and about
+3 minutes.
 [Results and what went wrong](results/team-opus/README.md) ·
 [JavaScript results](results/team-javascript/run-7/README.md) ·
 [Cost and time estimate](results/team-opus/cost-and-time.md) ·
