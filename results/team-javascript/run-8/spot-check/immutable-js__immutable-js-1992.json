@@ -1,0 +1,1 @@
+{"case": "immutable-js/immutable-js#1992", "verdict": "correct", "reason": "The test reproduces the issue's exact snippet (Range(0,10).filter(...).slice(-2)) through the public API and asserts only the expected [8, 9] result, which fails before the fix (whole range returned) and passes after it.", "edit": ""}

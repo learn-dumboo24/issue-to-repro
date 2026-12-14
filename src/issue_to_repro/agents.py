@@ -95,7 +95,9 @@ Rules for the test:
 - When the complaint is about a type (an inferred or declared type, a type error that should or
   should not appear), assert the type with expectTypeOf, assertType or // @ts-expect-error, not
   the runtime value: the fix may change only types. The run type-checks such a file with the
-  project's tsc and counts a type error inside it as a failure.
+  project's tsc and counts a type error inside it as a failure. Keep such a test to the types
+  and the assertion: no rendering, store or other runtime setup the types do not need, and no
+  compiler harness of your own.
 - When the complaint is that a declared type and the value at runtime disagree (a field typed as
   a number that holds a Date), a fix may change either the type or the value. Claim only when the
   issue's own example, the project's docs or its existing tests settle which side is wrong;

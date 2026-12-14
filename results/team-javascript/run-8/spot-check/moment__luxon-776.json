@@ -1,0 +1,1 @@
+{"case": "moment/luxon#776", "verdict": "correct", "reason": "It reproduces the exact call from the issue through the public DateTime#diff API and asserts only that the reported 'Invalid unit' error is no longer thrown, which fails before the fix and passes after it without asserting anything the issue does not ask for.", "edit": ""}

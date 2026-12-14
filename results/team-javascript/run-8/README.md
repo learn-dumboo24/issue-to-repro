@@ -68,6 +68,24 @@ Rows for every case are in this folder; checkout paths are replaced with `<check
 Each of these 12 has a report naming what was tried and what a maintainer would need to settle
 it, and every report was rated useful.
 
+## Spot check
+
+A separate agent judged a random 20 of the 33 confirmed tests (run 8 and the immutable-js rerun)
+as a maintainer would, with the issue, the test, the maintainers' fix and their own test changes
+in front of it. **16 were correct as written, 4 needed a minor edit, and 0 were wrong.** Run 3's
+spot check found 19 of 20 correct as written.
+
+- **Two tests check the inconsistency, not the value (immutable-js#2321, luxon#1068).** The
+  reviewer, who sees the fix, would assert the exact result the maintainers chose. The reproducer
+  writes these tests this way on purpose: before the fix it cannot know which result the
+  maintainers will pick, and an earlier rule was added because tests that guessed failed on the
+  real fix (zod#6395, run 4).
+- **Two type tests carry setup the types do not need.** valtio#747 renders a component around an
+  `expectTypeOf` check, and redux#3482 compiles the snippet with its own harness where the project
+  has a type-test folder. The reproducer now keeps a type test to the types and the assertion.
+
+The verdicts are in [`spot-check/`](spot-check/). This is a model's review, not a human's.
+
 ## Setup
 
 All 50 issues installed with no config. Two valtio issues and one luxon issue needed a second
