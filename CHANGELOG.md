@@ -48,6 +48,11 @@ All notable changes are listed here. The format follows
   immutable-js/immutable-js (7), pmndrs/jotai (107), pmndrs/valtio (17) and reduxjs/redux (3),
   listed in `datasets/sources-js.json`. A test checkout of each installed with no setup, except
   the oldest luxon commits, whose dependencies include a GitHub tarball the install cannot fetch.
+- JavaScript backtest 8 on 50 issues from five repositories the team had never seen (luxon,
+  jotai, valtio, immutable-js, redux): 28 of 28 claimed tests confirmed by the real fix; $0.22 and
+  2.9 minutes of model time per issue at the median, 3.8 minutes per bug. Run again after the `CI`
+  fix, all five immutable-js bugs end with a confirmed test
+  ([`results/team-javascript/run-8/`](results/team-javascript/run-8/README.md)).
 - JavaScript backtest 7 on 47 new issues: 21 of 22 claimed tests confirmed (95%); $0.46 and 5.8
   minutes of model time per issue at the median
   ([`results/team-javascript/run-7/`](results/team-javascript/run-7/README.md)).
