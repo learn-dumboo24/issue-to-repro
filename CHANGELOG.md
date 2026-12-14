@@ -40,6 +40,10 @@ All notable changes are listed here. The format follows
 - JavaScript backtest 6 on 50 new issues: 22 of 27 claimed tests confirmed (81%); three misses
   are dayjs fixes that left the reporter's own example failing
   ([`results/team-javascript/run-6/`](results/team-javascript/run-6/README.md)).
+- **The reproducer starts with what the triager searched and read**, so it does not read the same
+  code again. On the steps recorded in runs 6 and 7, this cuts reproducer calls per bug from 8 to
+  3 or 4, and the median issue from 5.0 and 5.8 minutes to 3.0 and 3.2 minutes and from $0.38 and
+  $0.46 to $0.23 and $0.26.
 - Five more JavaScript datasets, 176 issues the team has not seen: moment/luxon (42),
   immutable-js/immutable-js (7), pmndrs/jotai (107), pmndrs/valtio (17) and reduxjs/redux (3),
   listed in `datasets/sources-js.json`. A test checkout of each installed with no setup, except

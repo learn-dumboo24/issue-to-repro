@@ -53,6 +53,14 @@ Rows for every case are in this folder; checkout paths are replaced with `<check
   issues triaged as bugs, the median issue is a bug, so the per-issue median moves from 5.0 to
   5.8 minutes with no change per bug. The reproducer takes 5.3 of those 6.4 minutes. Time per
   issue is over the 5 minute bar on this run.
+- **Handing the reproducer what the triager read (after the run).** The reproducer used to start
+  from the triage notes alone and read the same files again: 8 calls per bug at the median, 5.3
+  of the 6.4 minutes. It now starts with the triager's search and read results. Estimated again
+  from the same recorded steps, a bug takes 3.9 minutes (4 reproducer calls) and an issue 3.2
+  minutes at the median, $0.26 per issue; run 6 comes to 3.0 minutes and $0.23
+  (`cost-estimate-reads-handed-over.jsonl` here and in run 6). The agents in these runs already
+  worked in one shared context, so the trust numbers carry over; the next run on new issues
+  measures both together.
 - **Reviewers disagreed on dayjs#881 and the case was withdrawn.** The issue asks whether
   `dayjs('1970-00-00', 'YYYY-MM-DD').isValid()` returning true is a bug. Two reviews asked for a
   strict-mode test, another pointed out that this dayjs version has no strict mode, and after

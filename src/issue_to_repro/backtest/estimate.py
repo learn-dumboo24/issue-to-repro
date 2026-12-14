@@ -7,8 +7,9 @@ approximately, and prices it with prompt caching, as team.py calls the API.
 
 It is a deliberately conservative estimate:
 - every tool call is its own model call (the team may batch several in one);
-- the search and read calls before the first test are counted for both the triager and the
-  reproducer, as if the reproducer read everything again;
+- the search and read calls before the first test belong to the triager, up to its tool budget,
+  and the reproducer starts with their results (agents.code_already_read); any beyond that budget
+  the reproducer makes itself;
 - each model call is charged a fixed allowance of thinking and text on top of its tool input,
   which an agent-run case cannot measure (`Assumptions`).
 Tokens are counted as characters / `chars_per_token`; a real run reports exact usage.
@@ -135,8 +136,12 @@ def estimate_case(case_dir: str | Path, settings: Settings, a: Assumptions) -> d
         a,
     )
     triager.add(task)
+    triager_reads: list[tuple[str, dict[str, Any], str]] = []
     for row in reads[: s.triager_max_tool_calls]:
-        triager.tool(row["tool"], row["args"], _read_result(row, checkout))
+        seen = _read_result(row, checkout)
+        triager.tool(row["tool"], row["args"], seen)
+        body = json.dumps(seen, ensure_ascii=False, default=str)[:MAX_TOOL_RESULT_CHARS]
+        triager_reads.append((row["tool"], row["args"], body))
     triager.call(triage or None)
     agents_used.append(triager)
 
@@ -149,9 +154,11 @@ def estimate_case(case_dir: str | Path, settings: Settings, a: Assumptions) -> d
             [*agents.REPRODUCER_TOOLS, agents.GIVE_UP],
             a,
         )
-        reproducer.add(task + json.dumps(triage, indent=1))
+        reproducer.add(
+            task + json.dumps(triage, indent=1) + agents.code_already_read(triager_reads)
+        )
         repro_iter = iter(attempts)
-        for row in reads + log[first_repro:]:
+        for row in reads[len(triager_reads) :] + log[first_repro:]:
             if row["tool"] == "run_reproduction":
                 # The team's tool result carries the test code too (team.Team.tool).
                 result: dict[str, Any] = next(repro_iter, {"status": "error"})

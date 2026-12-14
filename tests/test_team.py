@@ -113,6 +113,22 @@ def run_repro(repo, code: str) -> SimpleNamespace:
                test_code=code)  # fmt: skip
 
 
+def test_the_reproducer_starts_with_what_the_triager_read(workspace, settings):
+    script = Script(
+        triager=[
+            reply(use("read_file", repo_dir=str(workspace), path="demo/__init__.py")),
+            reply(use("report_triage", **BUG)),
+        ],
+        reproducer=[reply(run_repro(workspace, GOOD_TEST)), reply(text("Reproduced."))],
+        reviewer=[reply(use("submit_review", accept=True, reason="matches", fix=""))],
+        reporter=[filed("Verified reproduction: test_issue_repro_7.py")],
+    )
+    run_team(prompt(workspace), settings, script)
+    first = script.calls("reproducer")[0]["messages"][0]["content"]
+    assert "Code the triager already read" in first
+    assert '### read_file {"path": "demo/__init__.py"}' in first and "def add" in first
+
+
 def test_verified_reproduction_end_to_end(workspace, settings):
     script = Script(
         triager=[

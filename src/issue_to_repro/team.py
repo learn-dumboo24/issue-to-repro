@@ -84,6 +84,8 @@ class Team:
         self.settings = settings
         self.client = client
         self.run = AgentRun()
+        # What the triager searched and read, handed to the reproducer (agents.code_already_read).
+        self.triage_reads: list[tuple[str, dict[str, Any], str]] = []
 
     # --- one model call -------------------------------------------------------------------
     def call(
@@ -200,6 +202,8 @@ class Team:
             },
         ):
             result = call_tool(name, args)
+        if agent == "triager" and result.get("status") == "ok":
+            self.triage_reads.append((name, args, result_text(result)))
         if name == "run_reproduction":
             if result.get("status") == "ok":
                 result["result"]["test_code"] = args.get("test_code", "")
@@ -235,7 +239,8 @@ class Team:
             {
                 "role": "user",
                 "content": f"{prompt}\n\nTriage notes (from a colleague; check them yourself):\n"
-                + json.dumps(triage, indent=1),
+                + json.dumps(triage, indent=1)
+                + agents.code_already_read(self.triage_reads),
             }
         ]
         outcome: dict[str, Any] = {"rounds": 0, "gave_up": None, "review": None}
@@ -392,10 +397,16 @@ def final_result(run: AgentRun) -> dict[str, Any]:
     }
 
 
-def tool_result(tool_use_id: str, result: dict[str, Any]) -> dict[str, Any]:
+def result_text(result: dict[str, Any]) -> str:
+    """A tool result as the model sees it."""
     body = json.dumps(result, ensure_ascii=False, default=str)
     if len(body) > MAX_TOOL_RESULT_CHARS:
         body = body[:MAX_TOOL_RESULT_CHARS] + " ... [truncated]"
+    return body
+
+
+def tool_result(tool_use_id: str, result: dict[str, Any]) -> dict[str, Any]:
+    body = result_text(result)
     block: dict[str, Any] = {"type": "tool_result", "tool_use_id": tool_use_id, "content": body}
     if result.get("status") == "error":
         block["is_error"] = True
