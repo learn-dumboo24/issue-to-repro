@@ -44,6 +44,10 @@ All notable changes are listed here. The format follows
   code again. On the steps recorded in runs 6 and 7, this cuts reproducer calls per bug from 8 to
   3 or 4, and the median issue from 5.0 and 5.8 minutes to 3.0 and 3.2 minutes and from $0.38 and
   $0.46 to $0.23 and $0.26.
+- Five more JavaScript datasets, 176 issues the team has not seen: moment/luxon (42),
+  immutable-js/immutable-js (7), pmndrs/jotai (107), pmndrs/valtio (17) and reduxjs/redux (3),
+  listed in `datasets/sources-js.json`. A test checkout of each installed with no setup, except
+  the oldest luxon commits, whose dependencies include a GitHub tarball the install cannot fetch.
 - JavaScript backtest 7 on 47 new issues: 21 of 22 claimed tests confirmed (95%); $0.46 and 5.8
   minutes of model time per issue at the median
   ([`results/team-javascript/run-7/`](results/team-javascript/run-7/README.md)).

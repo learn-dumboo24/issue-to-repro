@@ -8,5 +8,10 @@
   {"repo": "unjs/ufo", "since": "2021-01-01", "name": "ufo"},
   {"repo": "tj/commander.js", "since": "2020-01-01", "name": "commander"},
   {"repo": "date-fns/date-fns", "since": "2020-01-01", "name": "date-fns"},
-  {"repo": "pmndrs/zustand", "since": "2020-01-01", "name": "zustand"}
+  {"repo": "pmndrs/zustand", "since": "2020-01-01", "name": "zustand"},
+  {"repo": "moment/luxon", "since": "2019-01-01", "name": "luxon"},
+  {"repo": "immutable-js/immutable-js", "since": "2019-01-01", "name": "immutable-js"},
+  {"repo": "pmndrs/jotai", "since": "2020-01-01", "name": "jotai"},
+  {"repo": "pmndrs/valtio", "since": "2020-01-01", "name": "valtio"},
+  {"repo": "reduxjs/redux", "since": "2019-01-01", "name": "redux"}
 ]
