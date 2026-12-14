@@ -18,7 +18,7 @@ PR_REF = re.compile(r"\(#(\d+)\)\s*$")  # a squash merge's subject ends with its
 TEST_PREFIXES = ("tests/", "test/")
 NON_SOURCE_PREFIXES = ("docs/", ".github/", "CHANGES", "CHANGELOG", "README")
 SOURCE_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx")
-JS_TEST_FILE = re.compile(r"\.(test|spec)\.[cm]?[jt]sx?$")
+JS_TEST_FILE = re.compile(r"\.(test|spec)(-d)?\.[cm]?[jt]sx?$")  # -d: a tsd type test
 RECORD_SEP, FIELD_SEP = "\x1e", "\x00"
 LOG_FORMAT = "%H%x00%P%x00%cI%x00%s%x00%b%x1e"  # git expands %x00 / %x1e to the separators
 
@@ -88,13 +88,15 @@ def is_test_path(path: str) -> bool:
 
 
 def split_changed_files(paths: list[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Split paths into (source files, test files); docs, changelogs and type stubs are dropped."""
+    """Split paths into (source files, test files); docs and changelogs are dropped.
+
+    A TypeScript declaration file (index.d.ts) is source: in a JavaScript package it is where the
+    types live, and a fix to a type bug may change nothing else (redux#3482)."""
     tests = tuple(p for p in paths if is_test_path(p))
     source = tuple(
         p
         for p in paths
         if p.endswith(SOURCE_SUFFIXES)
-        and not p.endswith(".d.ts")
         and not is_test_path(p)
         and not p.startswith(NON_SOURCE_PREFIXES)
     )

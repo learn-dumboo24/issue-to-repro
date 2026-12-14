@@ -288,11 +288,12 @@ def test_mining_search_chunking_and_prompt_know_javascript(workspace):
             "src/b.test.ts",
             "packages/x/test/c.js",
             "types.d.ts",
+            "typings/index.test-d.ts",
             "docs/x.md",
             "lib/__tests__/d.js",
         ]
     )
-    assert source == ("src/a.ts",) and len(tests) == 3 and is_test_path("tests/x.py")
+    assert source == ("src/a.ts", "types.d.ts") and len(tests) == 4 and is_test_path("tests/x.py")
     root = project(
         workspace / "js",
         files={"src/a.ts": "export const answer = 42\n", "package-lock.json": "{}"},

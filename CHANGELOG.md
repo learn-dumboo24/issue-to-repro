@@ -58,6 +58,10 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- The fix check now applies a fix's TypeScript declaration files (`index.d.ts`) along with its
+  other source files. They had been dropped, so a test of a type bug failed on the real fix
+  (redux#3482). A tsd type test (`*.test-d.ts`) now counts as a test file, not source. The
+  `source_files` and `test_files` of 27 rows in five JavaScript datasets are updated to match.
 - JavaScript test runs no longer set `CI`. immutable-js maps `import ... from 'immutable'` to an
   unbuilt `dist/` file when `CI` is set, so a test written the way its users import the library
   could not load. Watch mode stays off through `jest --ci` and `vitest run`.
