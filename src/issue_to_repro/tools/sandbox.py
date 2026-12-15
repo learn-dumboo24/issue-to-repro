@@ -15,6 +15,7 @@ from typing import Any
 from ..config import get_settings
 from . import node
 from .isolation import (
+    BUILD_MARKER,
     HOST_TIMEOUT_GRACE_S,
     TIMEOUT_EXIT_CODES,
     checkout_python,
@@ -216,11 +217,22 @@ def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome
         )
     entry = os.path.relpath(node.framework_entry(package, fw, root), package)
     relpath = str(target.relative_to(package))
-    done = _node_exec(root, package, [entry, *node.test_arguments(fw, relpath)], timeout_s)
+    args = [entry, *node.test_arguments(fw, relpath)]
+    done = _node_exec(root, package, args, timeout_s)
     if isinstance(done, tuple):
         return done
     output = done.stdout + "\n" + done.stderr
     outcome = RunOutcome(node.classify(done.returncode, output))
+    if outcome in (RunOutcome.INVALID, RunOutcome.ERROR) and _needs_build(root, output):
+        built = _node_exec(root, package, args, timeout_s, build_first=True)
+        if isinstance(built, tuple):
+            return built
+        done = built
+        output = done.stdout + "\n" + done.stderr
+        outcome = RunOutcome(node.classify(done.returncode, output))
+        if done.returncode == BUILD_FAILED:
+            outcome = RunOutcome.ERROR
+            output += "\nThe package's build script failed, so it cannot be imported by name."
     summary = node.failure_summary(output) + _stderr_tail(done.stderr, outcome)
     if outcome is RunOutcome.PASSED:
         errors = _type_errors(root, target, timeout_s)
@@ -259,12 +271,35 @@ def _type_errors(root: Path, target: Path, timeout_s: int) -> list[str]:
     return node.type_errors(done.stdout + "\n" + done.stderr, base.parent, target)
 
 
+# A test can fail to load only because the package it imports by name is not built yet.
+CANNOT_FIND = re.compile(
+    r"Cannot find module|ERR_MODULE_NOT_FOUND|Failed to resolve (?:import|entry)"
+)
+BUILD_FAILED = 97
+
+
+def _needs_build(root: Path, output: str) -> bool:
+    return (root / BUILD_MARKER).is_file() and bool(CANNOT_FIND.search(output))
+
+
+def _build_then(node_path: str, args: list[str]) -> list[str]:
+    """`node <args>` after the package's own build (npm run build, with the Node it was set up
+    with); a failed build exits with BUILD_FAILED and its output on stderr."""
+    npm = str(Path(node_path).resolve().parent.parent / "lib" / "node_modules" / "npm" / "bin")
+    script = (
+        f'"$0" "{npm}/npm-cli.js" run build >/tmp/issue-repro-build.log 2>&1 '
+        f"|| {{ cat /tmp/issue-repro-build.log >&2; exit {BUILD_FAILED}; }}; "
+        'exec "$0" "$@"'
+    )
+    return ["sh", "-c", script, node_path, *args]
+
+
 def _node_exec(
-    root: Path, cwd: Path, args: list[str], timeout_s: int
+    root: Path, cwd: Path, args: list[str], timeout_s: int, build_first: bool = False
 ) -> subprocess.CompletedProcess[str] | tuple[RunOutcome, str]:
     """Run `node <args>` from `cwd` in the sandbox; a timeout comes back as an outcome."""
     settings = get_settings()
-    inner = [node_binary(root), *args]
+    inner = _build_then(node_binary(root), args) if build_first else [node_binary(root), *args]
     name = None
     if settings.sandbox == "docker":
         name = container_name()

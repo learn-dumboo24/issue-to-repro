@@ -614,3 +614,68 @@ def _ts_jest_load(errors: str, name: str = "/w/__tests__/issue-repro-1.test.ts")
 )
 def test_a_ts_jest_type_error_in_the_test_file_is_a_failure(errors, outcome):
     assert node.classify(1, _ts_jest_load(errors)) == outcome
+
+
+def test_a_package_whose_entry_is_unbuilt_is_marked_for_a_build(tmp_path):
+    """Old redux points main at lib/redux.js, which only its build script makes."""
+    unbuilt = _package(tmp_path / "a", {"main": "lib/x.js", "scripts": {"build": "rollup -c"}})
+    assert node_env.entry_needs_build(unbuilt)
+    built = _package(tmp_path / "b", {"main": "lib/x.js", "scripts": {"build": "rollup -c"}})
+    (built / "lib").mkdir()
+    (built / "lib" / "x.js").write_text("")
+    assert not node_env.entry_needs_build(built)
+    assert not node_env.entry_needs_build(_package(tmp_path / "c", {"main": "lib/x.js"}))
+
+
+def test_ts_check_in_a_javascript_test_asks_for_a_type_check():
+    assert node.is_type_test("// @ts-check\nimport { createStore } from '../'\n")
+    assert not node.is_type_test("import { createStore } from '../'\n")
+
+
+def test_a_test_that_cannot_load_the_unbuilt_package_runs_again_after_the_build(
+    tmp_path, monkeypatch
+):
+    import subprocess
+
+    from issue_to_repro.tools import sandbox
+    from issue_to_repro.tools.isolation import BUILD_MARKER
+
+    root = tmp_path / "p"
+    root.mkdir()
+    target = root / "test" / "issue-repro-1.spec.js"
+    target.parent.mkdir()
+    target.write_text("import { x } from '../'\n")
+    calls: list[bool] = []
+
+    def fake_exec(root_, cwd, args, timeout_s, build_first=False):
+        calls.append(build_first)
+        out = (
+            "failed: x" if build_first else "Cannot find module '../' from 'issue-repro-1.spec.js'"
+        )
+        return subprocess.CompletedProcess(args, 1, out, "")
+
+    monkeypatch.setattr(sandbox, "_node_exec", fake_exec)
+    monkeypatch.setattr(node, "test_package", lambda r, t: r)
+    monkeypatch.setattr(node, "framework", lambda p: "jest")
+    monkeypatch.setattr(node, "framework_entry", lambda p, fw, r: p / "jest.js")
+    monkeypatch.setattr(node, "test_arguments", lambda fw, rel: [rel])
+    monkeypatch.setattr(
+        node, "classify", lambda code, out: "failed" if "failed:" in out else "invalid"
+    )
+    monkeypatch.setattr(node, "failure_summary", lambda out: out)
+
+    outcome, _ = sandbox._run_node_once(root, target, 30)
+    assert calls == [False] and outcome is sandbox.RunOutcome.INVALID  # no marker: no build
+    calls.clear()
+    (root / BUILD_MARKER).write_text(".\n")
+    outcome, _ = sandbox._run_node_once(root, target, 30)
+    assert calls == [False, True] and outcome is sandbox.RunOutcome.FAILED
+    command = sandbox._build_then("/n/node-v18/bin/node", ["jest.js"])
+    assert command[:2] == ["sh", "-c"] and 'npm-cli.js" run build' in command[2]
+    assert command[3:] == ["/n/node-v18/bin/node", "jest.js"]
+
+
+def _package(path: Path, data: dict) -> Path:
+    path.mkdir(parents=True)
+    (path / "package.json").write_text(json.dumps(data))
+    return path
