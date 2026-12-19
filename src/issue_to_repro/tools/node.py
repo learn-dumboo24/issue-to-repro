@@ -301,10 +301,9 @@ NOT_THE_BUG_CODES = frozenset({"TS2307"})  # a module the test imports does not 
 def _type_error_load(suite: dict[str, Any]) -> bool:
     """Whether a suite failed to load only because ts-jest found type errors in the test file
     itself. ts-jest type-checks a test before running it, so a type-level test fails this way
-    (immer#839); a wrong import or a syntax error is not a reproduction."""
+    (immer#839); a wrong import or a syntax error is not a reproduction. Newer ts-jest heads the
+    errors with "TypeScript diagnostics"; older versions print them alone (zod#1406)."""
     message = ANSI_ESCAPE.sub("", str(suite.get("message") or ""))
-    if "TypeScript diagnostics" not in message:
-        return False
     test_file = str(suite.get("name") or "")
     errors = [m for line in message.splitlines() if (m := TS_JEST_ERROR.match(line.strip()))]
     return bool(errors) and all(

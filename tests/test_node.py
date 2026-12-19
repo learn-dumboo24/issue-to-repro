@@ -616,6 +616,35 @@ def test_a_ts_jest_type_error_in_the_test_file_is_a_failure(errors, outcome):
     assert node.classify(1, _ts_jest_load(errors)) == outcome
 
 
+def test_an_older_ts_jest_type_error_without_a_header_is_a_failure():
+    """ts-jest 27 prints the diagnostic alone, with no "TypeScript diagnostics" line (zod#1406)."""
+    message = (
+        "  ● Test suite failed to run\n\n    \x1b[96msrc/__tests__/issue-repro-1.test.ts\x1b[0m:"
+        "\x1b[93m10\x1b[0m:\x1b[93m7\x1b[0m - \x1b[91merror\x1b[0m\x1b[90m TS2322: \x1b[0mType"
+        " '{ fatal: true }' is not assignable to type 'ZodIssue'.\n"
+    )
+    output = report(
+        suites=[
+            {
+                "name": "/w/src/__tests__/issue-repro-1.test.ts",
+                "status": "failed",
+                "message": message,
+            }
+        ]
+    )
+    assert node.classify(1, output) == "failed"
+    load_error = report(
+        suites=[
+            {
+                "name": "/w/src/__tests__/issue-repro-1.test.ts",
+                "status": "failed",
+                "message": "  ● Test suite failed to run\n\n    Cannot find module '../x'\n",
+            }
+        ]
+    )
+    assert node.classify(1, load_error) == "invalid"
+
+
 def test_a_package_whose_entry_is_unbuilt_is_marked_for_a_build(tmp_path):
     """Old redux points main at lib/redux.js, which only its build script makes."""
     unbuilt = _package(tmp_path / "a", {"main": "lib/x.js", "scripts": {"build": "rollup -c"}})

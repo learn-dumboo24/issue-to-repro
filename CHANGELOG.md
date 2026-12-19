@@ -63,6 +63,10 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- **A type error from an older ts-jest counts as the test failing.** ts-jest 27 prints a type
+  error in the test file without the "TypeScript diagnostics" heading that newer versions add, so
+  a type-level test that failed this way was counted as a run that could not load. zod#1406, lost
+  in run 9 this way, now fails before the fix and passes with it.
 - A JavaScript package whose own entry file needs a build (old redux points `main` at
   `lib/redux.js`) is built in the sandbox when a test cannot load it by name, then the test runs
   again. A JavaScript test with `// @ts-check` is type-checked like one with `expectTypeOf`. With
