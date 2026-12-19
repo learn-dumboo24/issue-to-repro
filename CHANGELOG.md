@@ -67,6 +67,11 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- **A crash test also checks what every fix keeps.** The reproducer still asserts only that the
+  reported crash is gone, not the value the reporter hopes for, but now also checks that input
+  the library must reject is still rejected, or a result the docs or existing tests already show.
+  zod#1001 (run 9) now asserts a `ZodError` instead of only "no `TypeError`"; zod#5675, the run 3
+  case that led to the original rule, still passes the real fix.
 - **A type error from an older ts-jest counts as the test failing.** ts-jest 27 prints a type
   error in the test file without the "TypeScript diagnostics" heading that newer versions add, so
   a type-level test that failed this way was counted as a run that could not load. zod#1406, lost

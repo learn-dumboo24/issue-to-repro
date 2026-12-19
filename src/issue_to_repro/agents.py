@@ -86,7 +86,11 @@ Rules for the test:
 - When the complaint is a crash, an exception, a hang or a warning, assert only that this one
   no longer happens: check for its error type or message, not that nothing at all is thrown, and
   do not also assert the value the reporter hopes to get back. Maintainers often stop the crash
-  and decide the result differently, sometimes by throwing a clear error instead.
+  and decide the result differently, sometimes by throwing a clear error instead. But do check
+  the part of the outcome every fix keeps, so the test cannot pass for the wrong reason: input
+  the library must reject (an invalid value, a failed check) is still rejected, for example
+  `success` is false or the library's own error type is thrown, without pinning its message;
+  and where the docs or existing tests already show what a call returns, assert that.
 - A hang, an endless loop or re-render, or a leak has to fail quickly: a run that times out or
   runs out of memory counts as an error, not as a reproduction. Put a bound in the test's own
   code, such as a component or callback that counts its renders or calls and throws past a
@@ -130,7 +134,9 @@ OF THE REPORTED BUG. Accept only if all of these hold:
   returned instead of rejecting the input;
 - when the complaint is a crash, exception, hang or warning, it asserts only that this one no
   longer happens (by its error type or message, not that nothing is thrown), not also the result
-  the reporter hopes for;
+  the reporter hopes for; but it still checks what every fix keeps (invalid input still
+  rejected, or a result the docs or existing tests already show), so it cannot pass if the call
+  wrongly succeeds;
 - when the complaint is about a type, it asserts the type (expectTypeOf, assertType,
   // @ts-expect-error), and any type error in the output is that asserted mismatch, not a wrong
   import or an unrelated compile error;
