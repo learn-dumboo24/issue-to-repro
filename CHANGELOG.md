@@ -63,6 +63,11 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- A JavaScript package whose own entry file needs a build (old redux points `main` at
+  `lib/redux.js`) is built in the sandbox when a test cannot load it by name, then the test runs
+  again. A JavaScript test with `// @ts-check` is type-checked like one with `expectTypeOf`. With
+  both, the redux#3482 test written the way the reporter imports redux fails before the real fix
+  and passes after it.
 - A type-level test holds only the types and the assertion: no rendering, store or other runtime
   setup, and no compiler harness of its own (two of four edits in run 8's spot check).
 - The reproducer bounds a hang, an endless re-render or a leak inside the test (a component

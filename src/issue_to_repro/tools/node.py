@@ -165,7 +165,9 @@ def framework_entry(package_dir: Path, fw: Framework, root: Path | None = None) 
 # assertType are no-ops at runtime, and its own typecheck mode can report a file as passing while
 # tsc finds errors in it. So a test file with type assertions is also checked with the project's
 # tsc, and a type error inside the test file counts as a failure.
-TYPE_ASSERTION = re.compile(r"\bexpectTypeOf\b|\bassertType\b|@ts-expect-error|\bexpectType\b")
+TYPE_ASSERTION = re.compile(
+    r"\bexpectTypeOf\b|\bassertType\b|@ts-expect-error|\bexpectType\b|@ts-check\b"
+)
 TSCONFIG_NAMES = ("tsconfig.test.json", "tsconfig.spec.json", "tsconfig.json")
 TYPE_CHECK_CONFIG = ".issue-repro-tsconfig.json"
 # Unused locals or parameters are style errors under strict configs, not the bug.

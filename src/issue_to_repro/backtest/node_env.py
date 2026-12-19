@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import get_settings
-from ..tools.isolation import NODE_MARKER
+from ..tools.isolation import BUILD_MARKER, NODE_MARKER
 from ..tools.node import (
     framework,
     framework_entry,
@@ -269,4 +269,21 @@ def install_node_env(
         raise UnsupportedProject(f"{root}: no package.json in the checkout names vitest or jest")
     package = root if framework(root) else next(p for p in workspace_packages(root) if framework(p))
     framework_entry(package, fw, root)  # raises if the framework did not install
+    marker = root / BUILD_MARKER
+    if entry_needs_build(package):
+        marker.write_text(str(package.relative_to(root)) + "\n", encoding="utf-8")
+    else:
+        marker.unlink(missing_ok=True)
     return node
+
+
+def entry_needs_build(package: Path) -> bool:
+    """Whether the package's own entry file (main or module) is missing and a build script
+    would make it. Install scripts are off, so such a package only loads by its name after the
+    build, which then runs in the sandbox with the test."""
+    data = package_json(package)
+    scripts = data.get("scripts")
+    if not isinstance(scripts, dict) or "build" not in scripts:
+        return False
+    entries = [data[k] for k in ("main", "module") if isinstance(data.get(k), str)]
+    return any(not (package / e).exists() and not (package / f"{e}.js").exists() for e in entries)

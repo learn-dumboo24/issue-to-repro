@@ -86,6 +86,9 @@ def docker_command(
 
 
 NODE_MARKER = ".issue-repro-node"  # written by the checkout's setup: the node binary it used
+# Written by the setup when the package's own entry file (package.json main or module) is missing
+# and it has a build script: a test that imports the package the way users do needs that build.
+BUILD_MARKER = ".issue-repro-build"
 NODE_TMPFS = "/tmp:size=512m"
 # Node tools write caches next to the project (node_modules/.vite, a bundled config beside
 # vitest.config.ts), so the test runs in a writable copy in /tmp. The checkout stays a read-only
