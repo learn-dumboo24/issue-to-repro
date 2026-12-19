@@ -1,0 +1,1 @@
+{"case": "moment/luxon#892", "verdict": "correct", "reason": "Both assertions are the issue's own examples, go through the public fromISO/setZone API, and the expected hours (8 and 9) follow from honoring the +09:00 and +0600 offsets; before the fix the offset is dropped and the time is read as local, so they fail for exactly the reported reason.", "edit": ""}

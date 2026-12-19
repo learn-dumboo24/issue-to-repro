@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#6198", "verdict": "correct", "reason": "Through the public fromJSONSchema API, it builds the exact schema from the issue and asserts that a key matching no pattern is rejected when additionalProperties is false. That is the reported bug. It fails before the fix and passes after it, and it asserts nothing the issue does not ask for.", "edit": ""}

@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#6515", "verdict": "correct", "reason": "It asserts through the public z.emoji() API that exactly the six component-only strings listed in the issue are rejected, which fails on the old pattern and passes with the anchoring lookahead; it asserts nothing beyond what the issue asks for.", "edit": ""}

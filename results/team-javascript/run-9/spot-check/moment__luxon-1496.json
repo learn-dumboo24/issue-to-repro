@@ -1,0 +1,1 @@
+{"case": "moment/luxon#1496", "verdict": "correct", "reason": "It replays the issue's exact scenario through the public API (diff, shiftToAll, minus, shiftToAll) and asserts the expected P99Y11M3W2DT10H29M6S breakdown, with whole weeks being the part that failed before the fix; the float-tolerant check on seconds plus milliseconds avoids brittleness.", "edit": ""}

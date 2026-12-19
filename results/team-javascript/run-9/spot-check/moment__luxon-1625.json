@@ -1,0 +1,1 @@
+{"case": "moment/luxon#1625", "verdict": "correct", "reason": "The test asserts exactly the reproduction from the issue (fromFormat('18:30 AM', 'h:mm a') must be invalid) through the public DateTime API, with no extra or brittle assertions, and it fails before the fix and passes after.", "edit": ""}

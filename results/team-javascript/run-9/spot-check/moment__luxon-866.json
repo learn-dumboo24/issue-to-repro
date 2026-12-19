@@ -1,0 +1,1 @@
+{"case": "moment/luxon#866", "verdict": "correct", "reason": "Before the fix, a whole-hour fixed-offset zone formatted with timeZoneName fell back to UTC (hour 9); with the fix it maps to Etc/GMT-3 and shows the zone's own hour 12. The test checks exactly that through the public toLocaleParts API with one locale-robust assertion.", "edit": ""}

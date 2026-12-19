@@ -17,12 +17,12 @@ before it is posted.
 claimed tests are confirmed by the maintainers' real fix (97%), 70 of 106 issues end with a
 verified test (66%), and all 106 checkouts ran with no setup. Estimated cost and time: about
 $0.27 and 4 minutes per issue at the median.** On JavaScript and TypeScript projects
-(vitest and jest), the last six runs of about 50 new issues each: 147 of 160 claimed tests
-confirmed by the real fix (92%; 97%, 87%, 90%, 81%, 95%, 100%) and 276 of 297 checkouts ran with
-no setup. The latest run, on five repositories the team had never seen, confirmed 28 of 28 claims
-at $0.22 and 2.9 minutes of model time per issue at the median.
+(vitest and jest), the last seven runs of about 50 new issues each: 176 of 190 claimed tests
+confirmed by the real fix (93%; 97%, 87%, 90%, 81%, 95%, 100%, 97%) and 326 of 347 checkouts ran
+with no setup. The last three runs confirmed 78 of 80 claims (98%); the latest confirmed 29 of 30
+at $0.26 and 3.2 minutes of model time per issue at the median.
 [Results and what went wrong](results/team-opus/README.md) ·
-[JavaScript results](results/team-javascript/run-8/README.md) ·
+[JavaScript results](results/team-javascript/run-9/README.md) ·
 [Cost and time estimate](results/team-opus/cost-and-time.md) ·
 [Product bars and roadmap](docs/PRODUCT.md)
 
@@ -161,6 +161,7 @@ The same cases can also be run by agents that call the tools through the CLI:
 |---|---|---|---|---|
 | Opus 5.5 team, current rules ([details](results/team-opus/README.md)) | 106 (9 repos) | 72 | 70 (97%) | 66% |
 | Opus 5.5 team, first rules | 106 (9 repos) | 66 | 64 (97%) | 60% |
+| Opus 5.5 team, JavaScript and TypeScript, run 9 ([details](results/team-javascript/run-9/README.md)) | 50 (4 repos) | 30 | 29 (97%) | 58% |
 | Opus 5.5 team, JavaScript and TypeScript, run 8 ([details](results/team-javascript/run-8/README.md)) | 50 (5 new repos) | 28 | 28 (100%) | 56% |
 | Opus 5.5 team, JavaScript and TypeScript, run 7 ([details](results/team-javascript/run-7/README.md)) | 47 (7 repos) | 22 | 21 (95%) | 45% |
 | Opus 5.5 team, JavaScript and TypeScript, run 6 ([details](results/team-javascript/run-6/README.md)) | 50 (7 repos) | 27 | 22 (81%) | 44% |
