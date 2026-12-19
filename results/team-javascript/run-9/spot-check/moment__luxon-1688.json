@@ -1,0 +1,1 @@
+{"case": "moment/luxon#1688", "verdict": "correct", "reason": "It reproduces the exact input from the issue through the public fromISO API and asserts only the explanation text the reporter expected, matching the maintainers' own constructor assertion.", "edit": ""}

@@ -1,0 +1,1 @@
+{"case": "moment/luxon#1233", "verdict": "correct", "reason": "The test normalizes the exact duration from the issue through the public API and asserts the issue's expected result {minutes: 0, seconds: 15, milliseconds: 900}. The pre-fix code gives seconds 16 and milliseconds -100, so the test fails before the fix and passes after it for the reported reason.", "edit": ""}

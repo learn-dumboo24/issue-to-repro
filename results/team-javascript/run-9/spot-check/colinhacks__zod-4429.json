@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#4429", "verdict": "correct", "reason": "It reproduces the issue's exact case (a string z.enum inside an object) through the public z.toJSONSchema API and asserts only that the property gets type \"string\", which is the reported missing behaviour. It fails before the fix and passes after it for that reason alone.", "edit": ""}

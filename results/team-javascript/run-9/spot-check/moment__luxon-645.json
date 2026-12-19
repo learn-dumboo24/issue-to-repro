@@ -1,0 +1,1 @@
+{"case": "moment/luxon#645", "verdict": "correct", "reason": "The test reproduces the issue's own example through the public DateTime.plus API and asserts exactly the expected 2019-12-09 result the reporter gives, which fails before the fix (2019-12-10) and passes after it.", "edit": ""}

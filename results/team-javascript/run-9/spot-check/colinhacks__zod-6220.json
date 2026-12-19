@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#6220", "verdict": "correct", "reason": "It reproduces the issue's exact JSON.parse input through the public strict-object API and asserts only what the issue asks for: the parse fails with an unrecognized_keys issue naming __proto__. It fails before the fix and passes after it for exactly that reason.", "edit": ""}

@@ -1,0 +1,1 @@
+{"case": "moment/luxon#882", "verdict": "correct", "reason": "Both tests map directly to the issue's two cases: the PT-1.5S toISO round-trip (case A) and PT-0.5S parsing to milliseconds -500 (case B). They use only the public Duration API and assert exactly the expected values the issue states.", "edit": ""}
