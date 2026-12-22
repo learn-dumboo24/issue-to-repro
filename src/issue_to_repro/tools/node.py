@@ -336,11 +336,54 @@ def test_package(root: Path, target: Path) -> Path:
     (that root config knows the workspace), otherwise the nearest package above the test whose
     package.json does, as in a monorepo whose root only holds tooling."""
     if framework(root):
+        owner = owning_package(root, target)
+        if owner != root and _runs_tests_itself(owner) and not _runs_tests_itself(root):
+            return owner
         return root
     for directory in target.parents:
         if directory == root or root not in directory.parents:
             break
         if (directory / "package.json").is_file() and framework(directory):
+            return directory
+    return root
+
+
+# Files that configure a package's own test run. A vite.config counts only with a `test` block.
+VITEST_CONFIGS = ("vitest.config", "vitest.workspace", "vitest.projects")
+JEST_CONFIGS = ("jest.config",)
+CONFIG_SUFFIXES = (".ts", ".mts", ".cts", ".js", ".mjs", ".cjs", ".json")
+VITE_TEST_BLOCK = re.compile(r"\btest\s*:\s*\{")
+
+
+def _runs_tests_itself(package: Path) -> bool:
+    """Whether a package configures or calls its test framework itself: a test script that calls
+    it, a vitest or jest config file, a vite.config with a `test` block, or a `jest` key. TanStack
+    Form's root only depends on vitest and runs each package's tests through nx, so a test in
+    packages/react-form has to run from there, with its jsdom environment and setup file."""
+    if script_command(package) is not None or "jest" in package_json(package):
+        return True
+    for stem in (*VITEST_CONFIGS, *JEST_CONFIGS):
+        if any((package / f"{stem}{suffix}").is_file() for suffix in CONFIG_SUFFIXES):
+            return True
+    for suffix in CONFIG_SUFFIXES:
+        vite = package / f"vite.config{suffix}"
+        if vite.is_file():
+            try:
+                if VITE_TEST_BLOCK.search(vite.read_text(encoding="utf-8")):
+                    return True
+            except (OSError, UnicodeDecodeError):
+                continue
+    return False
+
+
+def owning_package(root: Path, target: Path) -> Path:
+    """The package a test file sits in: the nearest folder above it with a package.json, up to the
+    checkout. In TanStack Form the root config runs packages/react-form's tests, but it is
+    react-form that depends on the unbuilt @tanstack/form-core."""
+    for directory in target.parents:
+        if directory == root or root not in directory.parents:
+            break
+        if (directory / "package.json").is_file():
             return directory
     return root
 

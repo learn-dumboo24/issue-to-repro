@@ -294,6 +294,11 @@ All notable changes are listed here. The format follows
 - Ruff no longer formats `results/`: code blocks in run outputs must stay as produced.
 
 ### Fixed
+- **Monorepo tests run from their own package.** When the root only depends on the test
+  framework and a package configures its own run (TanStack Form's react-form, with jsdom and a
+  setup file), the test runs from that package, and the workspace packages it needs are built
+  first. The measurement's one miss, TanStack/form#2238, now runs: the team's test fails before
+  the fix and passes with it.
 - Setup failures from the open bugs run:
   - a pnpm lockfile 9.0 with no pin is tried with pnpm 9, then 10, then 11 (Preact Signals needs
     11), and a lockfile no pnpm takes frozen gets an install that may update it;

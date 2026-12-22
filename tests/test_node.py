@@ -810,6 +810,29 @@ def test_workspace_packages_a_test_needs_built_first(tmp_path):
     from issue_to_repro.tools import sandbox
 
     assert sandbox._builds(root, react) == ["../store", "../core"]
+    # Run from the root, the folders are relative to it and still follow the test's own package.
+    assert sandbox._builds(root, root, react) == ["packages/store", "packages/core"]
+
+
+def test_a_package_that_configures_its_own_tests_runs_them(tmp_path):
+    """TanStack Form: the root depends on vitest but runs each package's tests through nx, so a
+    react-form test runs from packages/react-form, with its jsdom environment."""
+    root = _package(tmp_path / "form", {"workspaces": ["packages/*"],
+                                        "scripts": {"test": "nx run-many --target=test:lib"},
+                                        "devDependencies": {"vitest": "3"}})  # fmt: skip
+    react = _package(root / "packages" / "react-form",
+                     {"scripts": {"test:lib": "vitest"}, "devDependencies": {"vitest": "3"}})  # fmt: skip
+    (react / "vite.config.ts").write_text("export default { test: { environment: 'jsdom' } }")
+    core = _package(root / "packages" / "form-core", {"devDependencies": {"vitest": "3"}})
+    (core / "vite.config.ts").write_text("export default { build: {} }")
+    test = react / "tests" / "issue-repro-1.test.tsx"
+    assert node.test_package(root, test) == react
+    assert node.owning_package(root, test) == react
+    assert node.test_package(root, core / "tests" / "issue-repro-2.test.ts") == root
+    # A root with its own config keeps running every test.
+    (root / "vitest.workspace.ts").write_text("export default ['packages/*']")
+    assert node.test_package(root, test) == root
+    assert node.owning_package(root, root / "issue-repro-3.test.ts") == root
 
 
 def _package(path: Path, data: dict) -> Path:
