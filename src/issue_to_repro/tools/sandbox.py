@@ -230,6 +230,9 @@ def _run_repeatedly(root: Path, target: Path) -> dict[str, Any]:
     catch_all = _catch_all_note(target)
     if catch_all:
         notes.append(catch_all)
+    versions = node.older_versions_note(root) if node.is_node_checkout(root) else None
+    if versions and RunOutcome.FAILED in outcomes:
+        notes.append(versions)
     if notes:
         result["note"] = " ".join(notes)
     return result

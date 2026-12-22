@@ -61,8 +61,10 @@ def render(
     label: str | None,
     test_path: str | None,
     test_code: str | None,
+    tighten: str = "",
 ) -> str:
-    """Markdown for the maintainer. The heading and the test come from the facts."""
+    """Markdown for the maintainer. The heading and the test come from the facts. `tighten` is
+    the reviewer's note on an either/or test: which assertion to tighten once a fix is chosen."""
     outcome = outcome_for(verified, label)
     heading = HEADINGS[outcome]
     if outcome == "not_a_bug" and label:
@@ -76,6 +78,8 @@ def render(
             "",
             f"Run it with `{run_command(name)}`.",
         ]
+        if tighten.strip():
+            lines += ["", "**Once you choose a fix:** " + tighten.strip()]
     locations = [loc for loc in report.get("locations", []) if loc.strip()]
     if locations:
         lines += ["", "**Code involved:** " + ", ".join(f"`{loc}`" for loc in locations)]

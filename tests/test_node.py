@@ -816,3 +816,26 @@ def _package(path: Path, data: dict) -> Path:
     path.mkdir(parents=True)
     (path / "package.json").write_text(json.dumps(data))
     return path
+
+
+def test_older_framework_versions_from_the_ci_matrix(tmp_path):
+    # jotai#1668: CI also runs the tests on React 16 and 17; the checkout has 18.
+    root = _package(tmp_path / "j", {"name": "jotai"})
+    _package(root / "node_modules" / "react", {"version": "18.2.0"})
+    _package(root / "node_modules" / "vue", {"version": "3.4.0"})
+    workflows = root / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "versions.yml").write_text(
+        "jobs:\n  test:\n    strategy:\n      matrix:\n        react:\n          - 18.0.0\n"
+        "          - 17.0.0\n        include:\n          - { react: 16.8.6, mode: X }\n"
+        "    steps:\n      - run: yarn add -D react@${{ matrix.react }} react-dom@17.0.2\n"
+        "      - run: yarn add vue@3.3 svelte@4\n"
+    )
+    assert node.older_ci_versions(root) == {"react": [16, 17]}
+    note = node.older_versions_note(root)
+    assert note is not None and "react 16, 17" in note
+    (workflows / "other.yaml").write_text("env:\n  preact: [8, 10]\n")
+    _package(root / "node_modules" / "preact", {"version": "10.1.0"})
+    assert node.older_ci_versions(root)["preact"] == [8]
+    assert node.older_ci_versions(_package(tmp_path / "none", {})) == {}
+    assert node.older_versions_note(_package(tmp_path / "none2", {})) is None

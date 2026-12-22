@@ -41,6 +41,7 @@ class AgentRun:
     stopped: str | None = None  # why the run ended early, if it did
     trace: list[str] = field(default_factory=list)  # one compact line per agent step
     accepted: bool | None = None  # the reviewer's decision on the last verified test, if asked
+    tighten: str = ""  # the accepting reviewer's note on an either/or test (report.render)
     gave_up: bool = False  # the reproducer called give_up, withdrawing any earlier test
     triage: dict[str, Any] | None = None  # the triager's structured report
     cost_usd: float | None = None  # from each call's own model and token counts
@@ -70,13 +71,16 @@ class CaseResult:
     error: str | None = None
     models: str = ""  # the team's model ids, so runs on different models stay apart
     trace: list[str] = field(default_factory=list)
-    cost_usd: float | None = None  # upper-bound estimate (backtest/pricing.py); None if unpriced
+    cost_usd: float | None = (
+        None  # from the API's token counts (backtest/pricing.py); None if unpriced
+    )
     accepted: bool | None = None  # reviewer's decision on the last sandbox-verified test
     label: str | None = None  # triage label: bug, question, feature_request, duplicate, needs_info
     report: dict[str, Any] | None = None  # the reporter's structured report, if it gave one
     # A confirmed test's overlap with the maintainers' own test (backtest/overlap.py)
     copied_share: float | None = None
     near_copy: bool | None = None  # may be recalled rather than worked out from the issue
+    usage: dict[str, dict[str, float]] | None = None  # per agent, as AgentRun.usage
 
 
 RunAgents = Callable[[Case, Path, Settings], AgentRun]
@@ -213,6 +217,7 @@ def _run_case(
         report=run.report,
         copied_share=copied.share if copied else None,
         near_copy=copied.near_copy if copied else None,
+        usage={a: {k: round(v, 6) for k, v in row.items()} for a, row in run.usage.items()} or None,
     )
 
 

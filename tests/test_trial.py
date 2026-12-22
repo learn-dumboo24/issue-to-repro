@@ -64,7 +64,7 @@ def test_a_run_stops_at_the_limit_and_reports_per_issue(backtest_setup, tmp_path
     rows = [json.loads(line) for line in (folder / trial.RESULTS_FILE).read_text().splitlines()]
     text = trial.trial_markdown(plan, rows)
     assert text.startswith("# Trial on o/proj\n\n**1 of 1 issues got a test")
-    assert "Spent about $0.20" in text and "1 planned issues did not run" in text
+    assert "Spent $0.20" in text and "1 planned issues did not run" in text
     assert "# Per issue" in text
     assert "did not run" not in trial.trial_markdown(
         trial.make_plan("o/proj", cases[:1], settings()), rows

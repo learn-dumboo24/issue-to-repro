@@ -239,12 +239,13 @@ def test_reviewer_rejection_sends_the_fix_back(workspace, settings):
         ],
         reviewer=[
             reply(use("submit_review", accept=False, reason="asserts a guess", fix="use 2 and 3")),
-            reply(use("submit_review", accept=True, reason="ok", fix="")),
+            reply(use("submit_review", accept=True, reason="ok", fix="", tighten="pick one")),
         ],
         reporter=[filed("report")],
     )
     run = run_team(prompt(workspace), settings, script)
-    assert run.accepted is True
+    assert run.accepted is True and run.tighten == "pick one"
+    assert "**Once you choose a fix:** pick one" in run.final_text
     feedback = script.calls("reproducer")[2]["messages"][-1]["content"][-1]["text"]
     assert "rejected the test: asserts a guess" in feedback and "use 2 and 3" in feedback
     # The reviewer starts fresh each time: no reproducer history in its context.

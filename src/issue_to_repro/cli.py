@@ -75,6 +75,10 @@ def build_parser() -> argparse.ArgumentParser:
     overlap.add_argument("--source", required=True, help="Full clone of the dataset's repository")
     overlap.add_argument("--results", required=True, help="Results .jsonl")
     overlap.add_argument("--out", help="Also write the results here with the overlap added")
+    usage = backtest_commands.add_parser(
+        "usage", help="Measured cost and time per issue and per agent, as Markdown"
+    )
+    usage.add_argument("--results", nargs="+", required=True, help="Results .jsonl files")
     report = backtest_commands.add_parser("report", help="Summarise a results file as Markdown")
     report.add_argument("--results", required=True, help="Results .jsonl")
     report.add_argument("--title", default="Backtest results")
@@ -290,6 +294,20 @@ def main(argv: list[str] | None = None) -> None:
         _estimate(args.case_dir, args.out)
     elif args.backtest_command == "overlap":
         _backtest_overlap(args.dataset, args.source, args.results, args.out)
+    elif args.backtest_command == "usage":
+        import json
+        from pathlib import Path
+
+        from .backtest.usage import usage_markdown
+
+        rows = [
+            json.loads(line)
+            for path in args.results
+            if Path(path).is_file()
+            for line in Path(path).read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        print(usage_markdown(rows))
     elif args.backtest_command == "run":
         _backtest_run(args.dataset, args.source, args.out, args.issues, args.limit, args.trace)
     else:

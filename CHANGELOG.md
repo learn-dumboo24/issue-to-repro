@@ -7,6 +7,16 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **From the human review of run 11** (17 correct as written, 3 small edits, 0 wrong):
+  - when the project's CI also tests an older React, Vue, Svelte or Preact than the checkout has,
+    the run says so and the reviewer rejects assertions that hold only on the newer one
+    (jotai#1668 expected a count only React 18 reaches);
+  - when an issue allows two fixes and the test rightly accepts either, the reviewer names the
+    assertion to tighten, and the report shows it under **Once you choose a fix** (zod#2734,
+    jotai#1347).
+- `backtest usage` and a **Measure cost and time** workflow: the shipped team on unseen fixed
+  issues, with the cost and time the API reported per issue and per agent, under a spending limit.
+  Backtest rows now keep each agent's usage.
 - **The reviewer can try a fix.** `try_fix` applies a small change to the code, runs the candidate
   test with it in the sandbox and undoes the change. A test that still fails with a right fix, or
   passes with one that leaves the bug in place, is rejected. In the open bugs run, trying a small

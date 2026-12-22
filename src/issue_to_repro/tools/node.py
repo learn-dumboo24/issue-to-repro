@@ -713,3 +713,65 @@ def setup_note(root: Path, issue_text: str = "") -> str:
             f"import paths relative to where you put your file:\n```\n{header}\n```"
         )
     return note
+
+
+# Frameworks whose CI matrix can run a project's tests on older majors than the installed one
+# (jotai tests on React 16 and 17 as well as 18).
+CI_FRAMEWORKS = ("react", "vue", "svelte", "preact", "solid-js")
+CI_WORKFLOWS = (".github/workflows/*.yml", ".github/workflows/*.yaml")
+
+
+def _ci_majors(text: str, lib: str) -> set[int]:
+    name = re.escape(lib)
+    majors: set[int] = set()
+    for match in re.finditer(rf"(?<![\w@/-]){name}@[~^]?(\d+)\.", text):
+        majors.add(int(match.group(1)))
+    for match in re.finditer(rf"(?<![\w-]){name}\s*:\s*\[([^\]]*)\]", text):
+        majors |= {int(m) for m in re.findall(r"(?<![\w.])(\d+)(?:\.\d+)*", match.group(1))}
+    for match in re.finditer(rf"(?<![\w-]){name}\s*:\s*['\"]?(\d+)\.[\d.]*", text):
+        majors.add(int(match.group(1)))
+    for match in re.finditer(
+        rf"(?<![\w-]){name}\s*:\s*\n((?:[ \t]*-[ \t]*['\"]?\d[\d.]*['\"]?[ \t]*\n)+)", text
+    ):
+        majors |= {int(m) for m in re.findall(r"-\s*['\"]?(\d+)", match.group(1))}
+    return majors
+
+
+def older_ci_versions(root: Path) -> dict[str, list[int]]:
+    """Framework majors the project's CI also tests with that are older than the installed one,
+    e.g. {"react": [16, 17]} for jotai on React 18. A test that relies on what only the newer
+    major does can fail there even with the right fix (jotai#1668)."""
+    texts = []
+    for pattern in CI_WORKFLOWS:
+        for path in sorted(root.glob(pattern)):
+            try:
+                if path.is_file() and path.stat().st_size <= MAX_ZONE_FILE_BYTES:
+                    texts.append(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError):
+                continue
+    if not texts:
+        return {}
+    text = "\n".join(texts)
+    older: dict[str, list[int]] = {}
+    for lib in CI_FRAMEWORKS:
+        installed = package_json(root / "node_modules" / lib).get("version")
+        if not isinstance(installed, str) or not re.match(r"\d+", installed):
+            continue
+        current = int(re.match(r"\d+", installed).group(0))  # type: ignore[union-attr]
+        found = sorted(m for m in _ci_majors(text, lib) if m < current)
+        if found:
+            older[lib] = found
+    return older
+
+
+def older_versions_note(root: Path) -> str | None:
+    older = older_ci_versions(root)
+    if not older:
+        return None
+    parts = [f"{lib} {', '.join(map(str, majors))}" for lib, majors in older.items()]
+    return (
+        f"The project's CI also runs its tests with {'; '.join(parts)}, older than the version "
+        "this run used. Assert only what holds on those versions too: a test that relies on "
+        "something only the newer one does (React 18 running effects twice in Strict Mode, say) "
+        "fails there even with the right fix."
+    )

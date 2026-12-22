@@ -186,6 +186,7 @@ def load_run(case_dir: str | Path) -> AgentRun:
     if reviews:
         last = json.loads(reviews[-1].read_text(encoding="utf-8"))
         run.accepted = bool(last["accept"])
+        run.tighten = str(last.get("tighten") or "") if run.accepted else ""
     run.gave_up = (case_dir / "give_up.json").exists()
     report = case_dir / "report.json"
     if report.exists():

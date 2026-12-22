@@ -129,7 +129,7 @@ def trial_markdown(plan: Plan, results: list[dict[str, Any]]) -> str:
             "a miss."
         ),
         "",
-        f"Spent about ${spent:.2f} (an upper-bound estimate from token counts).",
+        f"Spent ${spent:.2f}, from the token counts the API reported.",
     ]
     if skipped > 0:
         head += ["", f"{skipped} planned issues did not run: the spending limit was reached."]
