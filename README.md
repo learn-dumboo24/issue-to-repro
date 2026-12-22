@@ -215,9 +215,11 @@ approval label.
   or jest** (including monorepos). Bugs that need services, networks, browsers, GUIs or a
   particular operating system are out of reach of the sandbox; they end as `setup_error`,
   `invalid` or `not_reproduced`.
-- **The trust number is checked against real fixes, and by people on one sample so far.** A test
-  that the fix makes pass can still assert less than it should. A person reviewed 20 confirmed
-  tests from JavaScript run 9: 18 correct as written, 2 needing a stronger assertion, 0 wrong.
+- **Public repositories only.**
+- **The trust number is checked against real fixes, and by people on two samples so far.** A
+  test that the fix makes pass can still assert less than it should. A person reviewed 20
+  confirmed tests from each of JavaScript runs 9 and 10: 18 and then 16 correct as written, 2 and
+  3 needing a small edit, 0 and 1 wrong.
 - **The triage rules were adjusted on the same backtest issues**, so the reach gain from the
   current rules is an upper bound until it holds on new issues.
 - **Contamination:** fixed issues are public, so models may have seen them, maintainers' tests
@@ -241,15 +243,6 @@ task sets. This project focuses on what surrounds the model:
 - **Built for untrusted input:** issue text is treated as data, tests run in a locked-down
   container, and live issues are refused outside it.
 - **A maintainer approves every comment**, and shadow mode posts nothing.
-
-## Development
-
-`.claude/agents/` holds the dev team used to build this: a **researcher** that reads public
-discussion of the problem and writes notes in [`docs/research/`](docs/research/), an
-**implementer** that reads the current state and assigns the next work to the right agent, and
-four code reviewers. Gates before every commit are in [`CLAUDE.md`](CLAUDE.md).
-
-Public repositories only.
 
 ## License
 
