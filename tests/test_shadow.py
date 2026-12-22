@@ -1,3 +1,4 @@
+import dataclasses
 import io
 import json
 import subprocess
@@ -357,3 +358,87 @@ def test_shadow_cli_refuses_without_docker_and_empty_reports(monkeypatch, tmp_pa
         run_cli(monkeypatch, "shadow", "run", "--config", "c.json", "--out", "o.jsonl")
     with pytest.raises(SystemExit, match="no results"):
         run_cli(monkeypatch, "shadow", "report", "--results", str(tmp_path / "none.jsonl"))
+
+
+# --- agents outside this process ---------------------------------------------------------------
+
+
+def test_prepare_and_collect_eval_for_outside_agents(monkeypatch, checkout, tmp_path):
+    from issue_to_repro.backtest import agent_eval
+    from issue_to_repro.shadow.run import collect_eval, prepare_eval
+
+    eval_dir = tmp_path / "eval"
+    with pytest.raises(RuntimeError, match="SANDBOX=docker"):
+        prepare_eval([candidate()], eval_dir, lambda r, n: checkout, Settings())
+
+    def broken(repo, number):
+        raise subprocess.CalledProcessError(1, ["npm"], stderr="install failed")
+
+    docker = Settings(sandbox="docker")
+    rows = prepare_eval([candidate(1)], eval_dir, lambda r, n: checkout, docker)
+    rows += prepare_eval([candidate(2)], eval_dir, broken, docker)
+    assert rows[0]["sandbox"] == "docker" and rows[0]["commit"]
+    assert rows[1]["setup_error"] == "CalledProcessError: install failed"
+    assert not (checkout / ".git").exists()  # the history is out of the agents' reach
+    case_dir = eval_dir / "o__r-1"
+    assert "o/r#1" in (case_dir / "task.md").read_text()
+    # Preparing again keeps the agents' work.
+    assert prepare_eval([candidate(1)], eval_dir, broken, docker)[0] == rows[0]
+
+    # The case's tests run only in the docker sandbox.
+    blocked = agent_eval.run_tool(
+        case_dir, "run_reproduction", {"test_relpath": "test_issue_repro_1.py", "test_code": "x"}
+    )
+    assert blocked["status"] == "error" and "SANDBOX=docker" in blocked["error"]
+    assert agent_eval.run_tool(case_dir, "search_code", {"query": "x"})["status"] == "ok"
+
+    # What the agents did, as the in-process run would record it.
+    monkeypatch.setenv("SANDBOX", "docker")
+    from issue_to_repro import config as config_module
+
+    monkeypatch.setattr(agent_eval, "get_settings", lambda: config_module.Settings())
+    monkeypatch.setattr(
+        agent_eval,
+        "call_tool",
+        lambda name, args: {
+            "status": "ok",
+            "result": {"verdict": "reproduced", "test_path": args["test_relpath"], "runs": []},
+        },
+    )
+    agent_eval.run_tool(
+        case_dir,
+        "run_reproduction",
+        {"test_relpath": "test_issue_repro_1.py", "test_code": FAILING},
+    )
+    (case_dir / "triage.json").write_text(json.dumps({"label": "bug"}))
+    (case_dir / "review-1.json").write_text(json.dumps({"accept": True, "reason": "", "fix": ""}))
+    results = collect_eval(eval_dir, "claude agents")
+    assert [(r.issue, r.verdict, r.classification) for r in results] == [
+        (1, "reproduced", "bug"),
+        (2, "setup_error", "unknown"),
+    ]
+    assert results[0].test_code == FAILING and results[0].accepted is True
+    assert results[0].commit == rows[0]["commit"] and results[1].error
+    markdown = render_markdown([dataclasses.asdict(r) for r in results], "Shadow")
+    assert "Accepted by the reviewer." in markdown and "```python" in markdown
+
+
+def test_shadow_cli_prepares_and_collects(monkeypatch, checkout, tmp_path, capsys):
+    from issue_to_repro.backtest import checkout as checkout_module
+
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"repos": ["o/r"], "per_repo": 1}))
+    monkeypatch.setattr(
+        github, "list_open_issues", lambda repo: [issue(1, datetime.now(UTC).isoformat())]
+    )
+    monkeypatch.setattr(checkout_module, "prepare_live_checkout", lambda r, n, root: checkout)
+    eval_dir = tmp_path / "eval"
+    with pytest.raises(SystemExit, match="SANDBOX=docker"):
+        run_cli(monkeypatch, "shadow", "prepare", "--config", str(config), "--eval-dir", "x")
+    monkeypatch.setenv("SANDBOX", "docker")
+    run_cli(monkeypatch, "shadow", "prepare", "--config", str(config), "--eval-dir", str(eval_dir))
+    assert "o/r#1: ready" in capsys.readouterr().out
+    out = tmp_path / "out" / "shadow.jsonl"
+    run_cli(monkeypatch, "shadow", "collect", "--eval-dir", str(eval_dir), "--out", str(out))
+    assert "1 results written" in capsys.readouterr().out
+    assert load_results(out)[0]["verdict"] == "no_attempt"
