@@ -13,6 +13,7 @@ script) and `report`; `event.json` beside it is the /repro comment event.
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -139,6 +140,12 @@ def run_prompt(script: dict[str, Any], checkout: Path) -> Callable[[str, Setting
             }
         )
         http = httpx2.Client(transport=transport(replies(script, checkout)))
-        return run_team(prompt, local, anthropic_client(local, http_client=http))
+        run = run_team(prompt, local, anthropic_client(local, http_client=http))
+        for row in run.repro_results:
+            # The sandbox's own words, for the run log: a rehearsal that fails must say why.
+            result = row.get("result") or {}
+            print(f"run_reproduction: {row.get('status')} {result.get('verdict')}", file=sys.stderr)
+            print(result.get("last_output_tail") or row.get("error", ""), file=sys.stderr)
+        return run
 
     return run
