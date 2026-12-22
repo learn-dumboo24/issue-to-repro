@@ -127,11 +127,15 @@ def review_prompt(case_dir: str | Path) -> str:
         raise ValueError("the last attempt was not verified by the sandbox; nothing to review")
     attempt = attempts[-1]
     prompt = (case_dir / "task.md").read_text(encoding="utf-8")
+    reviews = sorted(case_dir.glob("review-*.json"), key=lambda p: int(p.stem.split("-")[1]))
+    rejected = [json.loads(p.read_text(encoding="utf-8")) for p in reviews]
+    rejected = [r for r in rejected if not r.get("accept")]
     return (
         f"{agents.REVIEWER_SYSTEM}\n\n---\n\n{prompt}\n\nCandidate test ({attempt['test_path']}):\n"
         f"```{report.code_language(attempt['test_path'])}\n{attempt.get('test_code', '')}\n```\n\n"
         f"Sandbox verdict: {attempt['verdict']} (runs: {', '.join(attempt['runs'])}).\n"
         f"Output of the last run:\n```\n{attempt.get('last_output_tail', '')}\n```"
+        + agents.earlier_reviews(rejected)
     )
 
 

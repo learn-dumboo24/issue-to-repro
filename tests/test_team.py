@@ -250,6 +250,10 @@ def test_reviewer_rejection_sends_the_fix_back(workspace, settings):
     # The reviewer starts fresh each time: no reproducer history in its context.
     first_review = script.calls("reviewer")[0]["messages"]
     assert len(first_review) == 1 and GOOD_TEST.splitlines()[-1] in first_review[0]["content"]
+    assert "Earlier rounds" not in first_review[0]["content"]
+    # The second reviewer sees what the first asked for (jotai#568).
+    second = script.calls("reviewer")[1]["messages"][0]["content"]
+    assert "Round 1: asserts a guess" in second and "Fix asked for: use 2 and 3" in second
 
 
 def test_reproducer_can_give_up(workspace, settings):

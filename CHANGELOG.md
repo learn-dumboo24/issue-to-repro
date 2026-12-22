@@ -267,6 +267,14 @@ All notable changes are listed here. The format follows
 - Ruff no longer formats `results/`: code blocks in run outputs must stay as produced.
 
 ### Fixed
+- jest starts with the Node flags the project's `test` script uses, such as
+  `--experimental-vm-modules`, also from `yarn node ... $(yarn bin jest)` and `NODE_OPTIONS`
+  (jotai#1812 could not load). jest runs with `--no-cache`, so a run after the fix never reuses
+  what ts-jest compiled before it (zod#1246).
+- A test file that fails to compile because it uses a test runner global it never declares
+  (`expect` without jest's types) is invalid, not a reproduction.
+- Each reviewer sees what earlier reviewers of the same issue asked for, and is told not to undo
+  it without saying why (jotai#568, where a later review dropped the right test).
 - `backtest prepare` prepares a case again when its checkout has been deleted, instead of
   reporting it as ready (#41). The test is the one `/repro` wrote for the issue.
 - Coverage is off in every Python reproduction (`-p no:cov`, and pytest-cov's options taken out

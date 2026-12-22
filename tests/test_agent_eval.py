@@ -67,6 +67,11 @@ def test_tools_are_logged_and_scoring_matches_a_backtest(prepared):
     )
     review = agent_eval.review_prompt(case_dir)
     assert agent_eval.agents.REVIEWER_SYSTEM in review and "assert x == 2" in review
+    assert "Earlier rounds" not in review
+    (agent_eval.Path(case_dir) / "review-1.json").write_text(
+        json.dumps({"accept": False, "reason": "wants a throwing storage", "fix": "throw"})
+    )
+    assert "Round 1: wants a throwing storage" in agent_eval.review_prompt(case_dir)
     (agent_eval.Path(case_dir) / "triage.json").write_text(json.dumps(BUG))
     (agent_eval.Path(case_dir) / "review-1.json").write_text(
         json.dumps({"accept": True, "reason": "r", "fix": ""})
