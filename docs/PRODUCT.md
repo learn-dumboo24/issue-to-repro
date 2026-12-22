@@ -23,7 +23,7 @@ each with a measurable bar:
 
 | # | Quality | Bar | Today |
 |---|---|---|---|
-| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | Python: 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos; 16 of 20 sampled tests committable as written ([spot check](../results/team-opus/spot-check.md)). JavaScript: run 3, 31 of 32 (97%) confirmed, 18 of 20 committable as written, 0 wrong; run 4, 27 of 31 (87%); run 5, 18 of 20 (90%); run 6, 22 of 27 (81%), three of the five misses dayjs fixes that left the reporter's own example failing; run 7, 21 of 22 (95%); run 8, five new repositories, 28 of 28 (100%); run 9, 28 of 29 (97%), leaving out a test that nearly copies the maintainers' own; run 10, 25 of 29 (86%), all four misses fixes that settled less or differently than the reporter asked; 102 of 108 (94%) over runs 7 to 10 and 200 of 218 (92%) over runs 3 to 10 ([run 3](../results/team-javascript/run-3/README.md), [run 4](../results/team-javascript/run-4/README.md), [run 5](../results/team-javascript/run-5/README.md), [run 6](../results/team-javascript/run-6/README.md), [run 7](../results/team-javascript/run-7/README.md), [run 8](../results/team-javascript/run-8/README.md), [run 9](../results/team-javascript/run-9/README.md), [run 10](../results/team-javascript/run-10/README.md)). Just under the bar on runs 7 to 10 on the fix check. As written, on a model's review of 20: run 3, 19 correct; run 8, 16 correct and 4 needing a minor edit; run 9, 18 correct and 2 needing a minor edit; run 10, 17 correct and 3 needing a minor edit; 0 wrong. On human review of run 9's 20: 18 correct as written (90%), 2 needing a stronger assertion, 0 wrong, the same verdicts as the model's. Not met as written: both edits are crash tests that check only that the old error is gone |
+| 1 | **Trust:** a "reproduced" claim is right | 95% or more of claimed tests correct as written, on human review | Python: 70 of 72 (97%) confirmed by the maintainers' real fix, 9 repos; 16 of 20 sampled tests committable as written ([spot check](../results/team-opus/spot-check.md)). JavaScript: run 3, 31 of 32 (97%) confirmed, 18 of 20 committable as written, 0 wrong; run 4, 27 of 31 (87%); run 5, 17 of 20 (85%); run 6, 21 of 27 (78%), three of the five misses dayjs fixes that left the reporter's own example failing; run 7, 21 of 22 (95%); run 8, five new repositories, 28 of 28 (100%); run 9, 28 of 29 (97%), leaving out a test that nearly copies the maintainers' own; run 10, 23 of 29 (79%), four misses fixes that settled less or differently than the reporter asked and two tests that only passed outside the project's own test command; 100 of 108 (93%) over runs 7 to 10 and 196 of 218 (90%) over runs 3 to 10, after rechecking 95 earlier tests the project's way ([recheck](../results/team-javascript/recheck-test-env/README.md)) ([run 3](../results/team-javascript/run-3/README.md), [run 4](../results/team-javascript/run-4/README.md), [run 5](../results/team-javascript/run-5/README.md), [run 6](../results/team-javascript/run-6/README.md), [run 7](../results/team-javascript/run-7/README.md), [run 8](../results/team-javascript/run-8/README.md), [run 9](../results/team-javascript/run-9/README.md), [run 10](../results/team-javascript/run-10/README.md)). Under the bar on runs 7 to 10 on the fix check. As written, on a model's review of 20: run 3, 19 correct; run 8, 16 correct and 4 needing a minor edit; run 9, 18 correct and 2 needing a minor edit; run 10, 17 correct and 3 needing a minor edit; 0 wrong. On human review of 20: run 9, 18 correct as written (90%), 2 needing a stronger assertion, 0 wrong, the same verdicts as the model's; run 10, 16 correct (80%), 3 small edits, 1 wrong, all four missed by the model. Not met as written. Run 9's edits were crash tests that checked only that the old error was gone; run 10's were tests run outside the project's own command or time zone and tests that accepted any error, all now handled by the tool |
 | 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | Python: 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos. JavaScript, run 8: 28 of 40 bugs (70%), 33 of 40 (82%) with the immutable-js rerun; run 9: 28 of 36 (78%); run 10: 25 of 37 (68%); 16 repos over nine runs |
 | 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of projects with no config file | 106 of 106 Python and 286 of 300 JavaScript checkouts built and ran a test with no config (the newest zod pins a package manager pnpm cannot follow); run 10, 49 of 50 |
 | 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 Python and 60 of 61 JavaScript issues with no test claimed, by an automatic check (run 10, 20 of 20); human review still to do |
@@ -97,14 +97,22 @@ as a component that should render, fixes the other (jotai#297). The review also 
 jotai#2168's test nearly copies the maintainers' own, so it is left out of the counts and every
 confirmed test is now checked for this.
 
-Run 10, with both changes, confirmed 25 of 29 claims at 2.7 minutes and $0.23 per issue, with no
-near-copies. All four misses are fixes that settled less than, or differently from, what the
+Run 10, with both changes, first scored 25 of 29 claims at 2.7 minutes and $0.23 per issue, with
+no near-copies. Four misses are fixes that settled less than, or differently from, what the
 reporter asked: dayjs fixed only the `NaN` of four wrong outputs, luxon read a bare `15` as a day
 where the reporter meant an hour, and two jotai commits closed issues without changing the
-reported behaviour, or changed a narrower case. That brings runs 7 to 10 to 102 of 108 (94%), just
-under the bar. A test that the maintainers' choice could not make pass looks the same to the fix
-check as a wrong test, so the next human review should say which of the four a maintainer would
-have accepted.
+reported behaviour, or changed a narrower case.
+
+A human review of 20 of its confirmed tests then found 16 correct as written, 3 needing a small
+edit and 1 wrong, where the model's own check had found none wrong. The weak spot was the test
+environment. luxon#665 set `process.env.TZ` inside Jest, where it does nothing, so it passed only
+on a UTC machine; zod#3246 imported vitest where zod's `npm test` runs ts-jest. Two others accepted
+any error, so they passed when the fix was broken a different way. The sandbox now runs every test
+with the project's own runner, config and time zone, reruns date and time tests in a second zone,
+and the rules forbid catch-all errors (#36). Rerun, the four flagged cases came back as the
+reviewer's edits, and six correct ones stayed confirmed, 10 of 10. A recheck of 95 earlier luxon,
+dayjs and zod tests found two more that no longer hold. That makes run 10 23 of 29, runs 7 to 10
+100 of 108 (93%) and runs 3 to 10 196 of 218 (90%), under the bar.
 
 Shadow runs on open issues continue after every step, with a written review, so the trust number
 is measured on issues no model has seen fixed.

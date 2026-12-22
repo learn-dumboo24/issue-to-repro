@@ -8,6 +8,8 @@ or config error) is a broken test, never a reproduction.
 
 import json
 import re
+import zoneinfo
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -37,14 +39,76 @@ def package_json(root: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def framework(root: Path) -> Framework | None:
-    """The test framework the project depends on, vitest before jest."""
-    data = package_json(root)
+def _dependencies(data: dict[str, Any]) -> dict[str, Any]:
     deps: dict[str, Any] = {}
     for key in ("devDependencies", "dependencies"):
         section = data.get(key)
         if isinstance(section, dict):
             deps.update(section)
+    return deps
+
+
+# How the project's own `test` script runs its tests. A project that has both vitest and jest
+# installed runs one of them in `npm test`, often with a config file of its own; a test run any
+# other way can pass where the project's command crashes, or the other way round.
+SCRIPT_CALL = re.compile(
+    r"\b(?:npm|pnpm)\s+(?:run(?:-script)?\s+)?['\"]?([\w:.\-/]+)|\byarn\s+(?:run\s+)?['\"]?([\w:.\-/]+)"
+)
+FRAMEWORK_CALL = re.compile(r"(?:^|[\s/])(vitest|jest)(?=\s|$)")
+CONFIG_FLAG = re.compile(r"(?:--config(?:=|\s+)|(?:^|\s)-c\s+)(['\"]?)([^\s'\"]+)\1")
+SCRIPT_SEPARATOR = re.compile(r"&&|\|\||;")
+MAX_SCRIPTS = 8
+
+
+@dataclass(frozen=True)
+class TestCommand:
+    framework: Framework
+    config: str | None = None
+    segment: str = ""
+
+
+def test_script_chain(package_dir: Path) -> list[str]:
+    """The `test` script and the scripts it runs (`npm run x`, `yarn x`), in the order called."""
+    scripts = package_json(package_dir).get("scripts")
+    if not isinstance(scripts, dict):
+        return []
+    chain: list[str] = []
+    queue, seen = ["test"], set()
+    while queue and len(chain) < MAX_SCRIPTS:
+        name = queue.pop(0)
+        command = scripts.get(name)
+        if name in seen or not isinstance(command, str):
+            continue
+        seen.add(name)
+        chain.append(command)
+        for match in SCRIPT_CALL.finditer(command):
+            ref = match.group(1) or match.group(2)
+            if ref in scripts:
+                queue.append(ref)
+    return chain
+
+
+def script_command(package_dir: Path) -> TestCommand | None:
+    """The framework (and its --config file) that the project's `test` script runs first."""
+    for command in test_script_chain(package_dir):
+        for segment in SCRIPT_SEPARATOR.split(command):
+            call = FRAMEWORK_CALL.search(segment)
+            if not call:
+                continue
+            flag = CONFIG_FLAG.search(segment[call.end() :])
+            config = flag.group(2) if flag and (package_dir / flag.group(2)).is_file() else None
+            return TestCommand(Framework(call.group(1)), config, segment.strip())
+    return None
+
+
+def framework(root: Path) -> Framework | None:
+    """The test framework the project runs: the one its `test` script calls when that one is
+    installed, otherwise the one it depends on, vitest before jest."""
+    data = package_json(root)
+    deps = _dependencies(data)
+    command = script_command(root)
+    if command and command.framework.value in deps:
+        return command.framework
     for name in FRAMEWORKS:
         if name in deps:
             return Framework(name)
@@ -52,6 +116,114 @@ def framework(root: Path) -> Framework | None:
     for name in FRAMEWORKS:
         if re.search(rf"\b{name}\b", scripts):
             return Framework(name)
+    return None
+
+
+def test_config(package_dir: Path, fw: Framework) -> str | None:
+    """The config file the project's `test` script passes to `fw`, if any."""
+    command = script_command(package_dir)
+    return command.config if command and command.framework is fw else None
+
+
+# Time zones. A date or time test can pass in one system time zone and fail in another, so it
+# runs in the zone the project's own test command sets and again in another zone.
+TZ_SETTING = re.compile(r"""\bTZ\s*[=:]\s*["']?([A-Za-z]+(?:/[A-Za-z0-9_+\-]+)*)""")
+ZONE_FILES = (
+    "scripts/*",
+    "Dockerfile",
+    "docker/Dockerfile",
+    ".github/workflows/*.yml",
+    ".github/workflows/*.yaml",
+    "jest.config.*",
+    "vitest.config.*",
+)
+SECOND_ZONES = ("America/New_York", "UTC")
+MAX_EXTRA_ZONES = 2
+MAX_ZONE_FILE_BYTES = 200_000
+TIME_TEST = re.compile(
+    r"\bnew Date\b|\bDate\.(?:now|UTC|parse)\b|getTimezoneOffset|time ?zone|\bTZ\b|toISO|"
+    r"\btoLocale\w*String\b|Intl\.DateTimeFormat|\bTemporal\b|\bdayjs\b|\bluxon\b|\bmoment\b|"
+    r"date-fns",
+    re.IGNORECASE,
+)
+
+
+def _zones_in(text: str) -> list[str]:
+    zones: list[str] = []
+    for match in TZ_SETTING.finditer(text):
+        zone = match.group(1)
+        try:
+            zoneinfo.ZoneInfo(zone)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+            continue
+        if zone not in zones:
+            zones.append(zone)
+    return zones
+
+
+def project_time_zones(root: Path) -> list[str]:
+    """Every system time zone the project's scripts, CI or Docker setup run tests in."""
+    texts = test_script_chain(root)
+    scripts = package_json(root).get("scripts")
+    if isinstance(scripts, dict):
+        texts += [str(v) for v in scripts.values()]
+    for pattern in ZONE_FILES:
+        for path in sorted(root.glob(pattern)):
+            try:
+                if path.is_file() and path.stat().st_size <= MAX_ZONE_FILE_BYTES:
+                    texts.append(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError):
+                continue
+    zones: list[str] = []
+    for text in texts:
+        zones += [z for z in _zones_in(text) if z not in zones]
+    return zones
+
+
+def project_zone(root: Path) -> str | None:
+    """The time zone the project's own test command runs in: the one set on the command that
+    calls the framework; else, when the test script sets none at all, the one its other scripts,
+    CI or Docker setup use; None for the system's own zone."""
+    command = script_command(root)
+    if command:
+        zones = _zones_in(command.segment)
+        if zones:
+            return zones[0]
+    if any(_zones_in(text) for text in test_script_chain(root)):
+        return None  # the script sets zones only for some of its runs, not the main one
+    zones = project_time_zones(root)
+    return zones[0] if zones else None
+
+
+def extra_zones(root: Path, main: str | None) -> list[str]:
+    """The other time zones a time-related test is also run in: the project's own first, then
+    a second zone such as America/New_York."""
+    effective = main or "UTC"
+    zones: list[str] = []
+    for zone in [*project_time_zones(root), *SECOND_ZONES]:
+        if zone != effective and zone not in zones:
+            zones.append(zone)
+    return zones[:MAX_EXTRA_ZONES]
+
+
+def is_time_test(root: Path, code: str) -> bool:
+    """Whether a test can depend on the system time zone: it uses dates or times, or the
+    project runs its tests in a set zone."""
+    return bool(TIME_TEST.search(code)) or bool(project_time_zones(root))
+
+
+# A test file that imports another runner's API crashes under the project's own command.
+VITEST_IMPORT = re.compile(r"""from\s+['"]vitest['"]|require\(\s*['"]vitest['"]\s*\)""")
+
+
+def wrong_runner_note(fw: Framework, code: str) -> str | None:
+    """Why a test written for another runner cannot run under the project's command, or None."""
+    if fw is Framework.JEST and VITEST_IMPORT.search(code):
+        return (
+            "This project's own test command runs jest, but the test imports from 'vitest', so it "
+            "crashes there. Import test and expect from '@jest/globals' (or use the globals) as "
+            "the project's existing tests do."
+        )
     return None
 
 
@@ -223,13 +395,16 @@ def type_errors(output: str, cwd: Path, target: Path) -> list[str]:
     return errors
 
 
-def test_arguments(fw: Framework, relpath: str) -> list[str]:
-    """Arguments after `node <entry>` that run one test file and print a JSON report."""
+def test_arguments(fw: Framework, relpath: str, config: str | None = None) -> list[str]:
+    """Arguments after `node <entry>` that run one test file and print a JSON report, with the
+    config file the project's own test command uses."""
+    chosen = ["--config", config] if config else []
     if fw is Framework.VITEST:
         # The project's config may send the json reporter to a file; send it to stdout instead.
         # No other flags: old vitest (0.x) rejects options it does not know.
-        return ["run", relpath, "--reporter=json", "--outputFile=/dev/stdout"]
+        return ["run", relpath, *chosen, "--reporter=json", "--outputFile=/dev/stdout"]
     return [
+        *chosen,
         "--ci",
         "--json",
         "--runTestsByPath",
@@ -444,6 +619,18 @@ def setup_note(root: Path, issue_text: str = "") -> str:
         "its tests, so the runner's configuration picks it up."
     )
     notes = config_notes(root)
+    command = script_command(root)
+    if command:
+        notes.append(f"The project's own test command is `{command.segment}`, and runs use it.")
+    zone = project_zone(root)
+    if zone:
+        notes.append(f"Its tests run in the system time zone {zone}.")
+    notes.append(
+        "A test that uses dates or times is also run in another system time zone and must give "
+        "the same result there: do not set process.env.TZ inside the test (it does not change "
+        "the zone once the runtime has started); pass a zone through the library's own API, or "
+        "mock Date.prototype.getTimezoneOffset."
+    )
     if bin_script(root, "typescript", root, "tsc"):
         notes.append(
             "Type assertions (expectTypeOf, assertType, // @ts-expect-error) are checked: the run "

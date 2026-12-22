@@ -118,9 +118,11 @@ def node_docker_command(
     name: str,
     timeout_s: int,
     subdir: str = ".",
+    env: dict[str, str] | None = None,
 ) -> list[str]:
     """`docker run` for a Node test: `inner` runs in a writable copy of the checkout in /tmp,
-    from `subdir` (a workspace package of a monorepo, or the checkout itself)."""
+    from `subdir` (a workspace package of a monorepo, or the checkout itself), with `env` (such
+    as the project's time zone) set."""
     node_dir = str(Path(settings.node_install_dir).resolve())
     node = node_binary(root)
     if not (node == node_dir or node.startswith(node_dir + os.sep)):
@@ -157,6 +159,7 @@ def node_docker_command(
         f"CHECKOUT={root}",
         "-e",
         f"SUBDIR={subdir}",
+        *[arg for key, value in sorted((env or {}).items()) for arg in ("-e", f"{key}={value}")],
         "-v",
         f"{node_dir}:{node_dir}:ro",
         "-v",

@@ -8,6 +8,10 @@ maintainers' real fix is applied.
 **22 of 27 claimed tests are confirmed by the real fix (81%, 95% CI 63% to 92%).** Over runs 3 to
 6, 98 of 110 (89%, CI 82% to 94%). The trust bar (95%) is not met on JavaScript.
 
+> **Corrected after run 10:** 21 of 27. On the code before the fix, dayjs#926's test passes in
+> Pacific/Auckland, one of dayjs's own test zones, so it shows the bug only in some zones
+> ([recheck](../recheck-test-env/README.md)).
+
 Three of the five misses are dayjs issues where the maintainers' fix did not change the
 reporter's own example: the test still fails on dayjs's current main branch, so the claim that
 the bug exists is still true today. Counting those as right gives 25 of 27 (93%), but the
