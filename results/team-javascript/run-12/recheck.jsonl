@@ -1,0 +1,39 @@
+{"run": "run-12", "case_id": "pmndrs/jotai#76", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "pmndrs/jotai#389", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "pmndrs/jotai#1086", "base": ["failed", "failed", "failed"], "base_older": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "pmndrs/jotai#1416", "base": ["failed", "failed", "failed"], "base_older": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "pmndrs/jotai#1815", "base": ["failed", "failed", "failed"], "base_older": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "pmndrs/jotai#2098", "base": ["failed", "failed", "failed"], "base_older": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#8749", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#9842", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#10021", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#10131", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#10734", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#10804", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#12108", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#12235", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["failed", "failed", "failed"], "confirmed": false}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#12665", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["failed", "failed", "failed"], "confirmed": false}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#12992", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["failed", "failed", "failed"], "confirmed": false}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13129", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13334", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13505", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13592", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13724", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13746", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13753", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13944", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "reduxjs/redux-toolkit#4267", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "reduxjs/redux-toolkit#4641", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["failed", "failed", "failed"], "confirmed": false}
+{"run": "run-12", "case_id": "reduxjs/redux-toolkit#4749", "base": ["failed", "failed", "failed"], "base_older": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "reduxjs/redux-toolkit#4974", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "reduxjs/redux-toolkit#5522", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "reduxjs/redux-toolkit#5581", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "TanStack/form#523", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "TanStack/form#657", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "TanStack/form#1055", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "TanStack/form#1061", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "TanStack/form#1109", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["failed", "failed", "failed"], "confirmed": false}
+{"run": "run-12", "case_id": "TanStack/form#1696", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "TanStack/form#2033", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "TanStack/form#2054", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-12", "case_id": "TanStack/form#2221", "base": ["failed", "failed", "failed"], "base_older": null, "fix": ["passed", "passed", "passed"], "confirmed": true}
