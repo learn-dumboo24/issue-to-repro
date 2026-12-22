@@ -68,6 +68,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--case-dir", action="append", required=True, help="An agent-run case directory; repeat"
     )
     estimate.add_argument("--out", help="Also write one JSON line per case here")
+    overlap = backtest_commands.add_parser(
+        "overlap", help="Flag confirmed tests that nearly copy the maintainers' own test"
+    )
+    overlap.add_argument("--dataset", required=True, help="Dataset .jsonl")
+    overlap.add_argument("--source", required=True, help="Full clone of the dataset's repository")
+    overlap.add_argument("--results", required=True, help="Results .jsonl")
+    overlap.add_argument("--out", help="Also write the results here with the overlap added")
     report = backtest_commands.add_parser("report", help="Summarise a results file as Markdown")
     report.add_argument("--results", required=True, help="Results .jsonl")
     report.add_argument("--title", default="Backtest results")
@@ -232,6 +239,8 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(row))
     elif args.backtest_command == "estimate":
         _estimate(args.case_dir, args.out)
+    elif args.backtest_command == "overlap":
+        _backtest_overlap(args.dataset, args.source, args.results, args.out)
     elif args.backtest_command == "run":
         _backtest_run(args.dataset, args.source, args.out, args.issues, args.limit, args.trace)
     else:
@@ -504,6 +513,30 @@ def _shadow_report(results: str, title: str, out: str | None) -> None:
         print(f"wrote {out}")
     else:
         print(markdown, end="")
+
+
+def _backtest_overlap(dataset: str, source: str, results: str, out: str | None) -> None:
+    import json
+    from pathlib import Path
+
+    from .backtest.dataset import read_jsonl
+    from .backtest.overlap import maintainer_overlap
+    from .backtest.report import load_results
+
+    cases = {case.case_id: case for case in read_jsonl(dataset)}
+    rows = load_results(results)
+    for row in rows:
+        case = cases.get(row["case_id"])
+        if row["fail_to_pass"] is not True or case is None or not row.get("test_code"):
+            continue
+        copied = maintainer_overlap(source, case, row["test_code"])
+        row["copied_share"], row["near_copy"] = copied.share, copied.near_copy
+        summary = {"case_id": row["case_id"], "share": copied.share, "longest": copied.longest}
+        print(json.dumps({**summary, "near_copy": copied.near_copy}))
+    if out:
+        lines = (json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
+        Path(out).write_text("".join(lines), encoding="utf-8")
+        print(f"wrote {out}")
 
 
 def _backtest_report(results: str, title: str, out: str | None) -> None:

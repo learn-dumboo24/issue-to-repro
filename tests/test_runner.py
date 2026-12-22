@@ -43,6 +43,7 @@ def test_verified_fail_to_pass(backtest_setup):
     assert result.test_code == FIXED_BEHAVIOUR
     assert (result.llm_calls, result.prompt_tokens, result.output_tokens) == (3, 100, 20)
     assert result.models == Settings().models
+    assert (result.copied_share, result.near_copy) == (0.0, False)  # the fix's test is "# t"
     assert json.loads(out.read_text())["case_id"] == "o/proj#12"
 
 

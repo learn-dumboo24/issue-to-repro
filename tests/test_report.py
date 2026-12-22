@@ -37,6 +37,19 @@ def test_summarize():
     assert (s.latency_p50_s, s.latency_p95_s) == (10, 30)
 
 
+def test_near_copies_are_counted_and_marked():
+    rows = [
+        result("o/r#1", "reproduced", True, 10, 1, near_copy=True),
+        result("o/r#2", "reproduced", True, 10, 1, near_copy=False),
+        result("o/r#3", "reproduced", False, 10, 1, near_copy=True),  # not confirmed
+    ]
+    assert summarize(rows).near_copies == 1
+    markdown = render_markdown(rows, "T")
+    assert "nearly copy the maintainers' own test (may be recalled) | 1 |" in markdown
+    assert markdown.count("(near-copy)") == 1
+    assert "nearly copy" not in render_markdown(RESULTS, "T")
+
+
 def test_empty_summary():
     s = summarize([])
     assert (s.cases, s.verified_rate, s.precision, s.latency_p95_s) == (0, 0.0, 0.0, 0.0)
