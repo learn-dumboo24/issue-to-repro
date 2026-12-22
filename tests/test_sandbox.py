@@ -5,6 +5,7 @@ from issue_to_repro.tools.sandbox import (
     RunOutcome,
     Verdict,
     addopts_without,
+    addopts_without_coverage,
     classify_run,
     combine,
     project_addopts,
@@ -146,3 +147,26 @@ def test_project_addopts_and_what_is_left_of_them(tmp_path):
         "--cov-report=term",
     ]
     assert unrecognized_arguments("all good") == []
+
+
+def test_coverage_is_off_in_a_reproduction(workspace):
+    # pytest-cov would write .coverage into the checkout, which the Docker sandbox mounts read-only.
+    (workspace / "pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\naddopts = "--cov demo --cov-report=term -q"\n'
+    )
+    result = run_reproduction(str(workspace), "test_issue_repro_6.py", FAILING)
+    assert result["verdict"] == "reproduced", result["last_output_tail"]
+    assert not (workspace / ".coverage").exists()
+
+
+def test_addopts_without_coverage(tmp_path):
+    assert addopts_without_coverage(tmp_path) is None
+    (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = -ra --strict-markers\n")
+    assert addopts_without_coverage(tmp_path) is None
+    (tmp_path / "pytest.ini").write_text(
+        "[pytest]\naddopts = --cov src --cov-report term-missing --cov-report=xml --cov-branch"
+        " --no-cov-on-fail --cov -ra\n"
+    )
+    assert addopts_without_coverage(tmp_path) == "-ra"
+    (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --cov 'unclosed\n")
+    assert addopts_without_coverage(tmp_path) is None

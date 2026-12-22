@@ -257,6 +257,9 @@ All notable changes are listed here. The format follows
 - Ruff no longer formats `results/`: code blocks in run outputs must stay as produced.
 
 ### Fixed
+- Coverage is off in every Python reproduction (`-p no:cov`, and pytest-cov's options taken out
+  of `addopts`): pytest-cov wrote `.coverage` into the checkout, which the Docker sandbox mounts
+  read-only, so every run failed. The rehearsal of #41 found this.
 - A Python project whose pytest `addopts` name a plugin its test environment lacks (`--cov`
   without pytest-cov) no longer fails every test run: the run is repeated without just those
   options, and the output says so. A project's `dev` dependency group is installed when it has no
