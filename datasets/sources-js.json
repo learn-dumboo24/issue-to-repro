@@ -13,5 +13,8 @@
   {"repo": "immutable-js/immutable-js", "since": "2019-01-01", "name": "immutable-js"},
   {"repo": "pmndrs/jotai", "since": "2020-01-01", "name": "jotai"},
   {"repo": "pmndrs/valtio", "since": "2020-01-01", "name": "valtio"},
-  {"repo": "reduxjs/redux", "since": "2019-01-01", "name": "redux"}
+  {"repo": "reduxjs/redux", "since": "2019-01-01", "name": "redux"},
+  {"repo": "react-hook-form/react-hook-form", "since": "2022-01-01", "name": "react-hook-form"},
+  {"repo": "reduxjs/redux-toolkit", "since": "2022-01-01", "name": "redux-toolkit"},
+  {"repo": "TanStack/form", "since": "2022-01-01", "name": "tanstack-form"}
 ]

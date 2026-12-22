@@ -21,3 +21,10 @@ add it to `sources.json`; the workflow runs on push and uploads the files as an 
   read reproduction rates as "of the cases reproducible as filed" where this matters. Gemini 3.1
   Flash-Lite, Claude Haiku 5.5 and Claude Sonnet 5.5 all failed it; Sonnet's verifier rejected
   its own test for exactly this reason.
+
+## Added for run 12 (Dec 22, 2026)
+
+`react-hook-form`, `redux-toolkit` and `tanstack-form`, mined from fixes since 2022 with the
+same `dataset build` logic, with issue and pull request text read through GitHub search.
+TanStack Form issues #2317, #2254 and #2238 were used by the cost measurement
+(`results/measured/`), so they are not new to the team.
