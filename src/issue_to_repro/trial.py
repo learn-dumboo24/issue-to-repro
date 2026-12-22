@@ -20,8 +20,8 @@ from .backtest.pricing import worst_case_cost
 from .config import Settings
 
 # Median cost of one issue with the shipped team (Opus 5.6 reproducer and reviewer, Sonnet 5.6
-# triager and reporter), from runs 9 and 10's recorded steps repriced: $0.38 to $0.42.
-MEDIAN_USD_PER_ISSUE = 0.40
+# triager and reporter), estimated from JavaScript run 11's recorded steps (on Opus 5.6).
+MEDIAN_USD_PER_ISSUE = 0.57
 PLAN_FILE = "plan.json"
 CASES_FILE = "cases.jsonl"
 RESULTS_FILE = "results.jsonl"
