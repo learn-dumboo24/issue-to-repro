@@ -1,0 +1,37 @@
+{"run": "run-11", "case_id": "colinhacks/zod#1246", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true, "note": "with jest's cache emptied first; rerun on the cache left by the fix check, the base runs passed"}
+{"run": "run-11", "case_id": "colinhacks/zod#2734", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "colinhacks/zod#2888", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "colinhacks/zod#3101", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "colinhacks/zod#4089", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "colinhacks/zod#4145", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "colinhacks/zod#5184", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "colinhacks/zod#5241", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "colinhacks/zod#6163", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "iamkun/dayjs#831", "base": ["failed", "failed", "failed"], "fix": ["partial"], "confirmed": false}
+{"run": "run-11", "case_id": "pmndrs/jotai#30", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#74", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#147", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#156", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#184", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#201", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#275", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#351", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#373", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#510", "base": ["failed", "failed", "failed"], "fix": ["failed", "failed", "failed"], "confirmed": false}
+{"run": "run-11", "case_id": "pmndrs/jotai#549", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#568", "base": ["failed", "failed", "failed"], "fix": ["failed", "failed", "failed"], "confirmed": false}
+{"run": "run-11", "case_id": "pmndrs/jotai#736", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#742", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#827", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#897", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#911", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#1038", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#1180", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#1213", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#1330", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#1347", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#1445", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#1658", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#1668", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#2084", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-11", "case_id": "pmndrs/jotai#2314", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}

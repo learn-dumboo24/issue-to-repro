@@ -61,6 +61,11 @@ All notable changes are listed here. The format follows
   the fix commit added and the issue does not show. A test at 60% or more, or with one run of 100
   tokens, may be recalled rather than worked out from the issue; reports count these apart. Of
   281 confirmed tests so far, only jotai#2168 is flagged (86%, a run of 131).
+- JavaScript backtest 11 on 50 new issues (jotai, zod, dayjs), with every agent on Opus 5.6 and
+  the project's own test command from the start: 34 of 37 claimed tests confirmed by the real fix
+  (92%), 34 of 38 bugs with a verified test, no near-copies. Cost and time are over the bar: $0.68
+  and 6.0 minutes of model time per issue at the median, or $0.57 and 5.6 minutes for the shipped
+  mix ([`results/team-javascript/run-11/`](results/team-javascript/run-11/README.md)).
 - JavaScript backtest 10 on 50 new issues (jotai, zod, luxon, dayjs, valtio): 23 of 29 claimed
   tests confirmed by the real fix, no near-copies; $0.23 and 2.7 minutes of model time per issue
   at the median. A person reviewed 20 of the tests: 16 correct as written, 3 needing a small edit,

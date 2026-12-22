@@ -1,0 +1,1 @@
+{"case": "pmndrs/jotai#30", "verdict": "correct", "reason": "It uses the issue's exact value/double/triple chain through the public Provider/atom/useAtom API and asserts only the initial and post-update values the issue lists. Before the fix triple stays stale at 6 because it is recomputed from the previous state, which is the reported bug.", "edit": ""}

@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#1246", "verdict": "correct", "reason": "It uses the issue's exact snippet and assigns 10 to typeof s.maxLength, which fails to type-check when the getter is inferred as null and compiles for either type the issue accepts (number | null or number). The runtime assertion only confirms the correct value of 10 and adds no unrequested behaviour.", "edit": ""}

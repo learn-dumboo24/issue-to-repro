@@ -1,0 +1,1 @@
+{"case": "pmndrs/jotai#147", "verdict": "correct", "reason": "It renders one component using two async atoms that each read a primitive atom, which is exactly the reported scenario, through the public Provider/atom/useAtom API. Its only assertion is that both values eventually render, and it fails before the fix and passes after it.", "edit": ""}

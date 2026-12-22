@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#2888", "verdict": "correct", "reason": "It checks the exact address from the issue through the public z.string().email() API and asserts only that it validates. The old regex rejects it solely because the local part's character class lacks the single quote, which is what the fix adds.", "edit": ""}
