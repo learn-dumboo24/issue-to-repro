@@ -25,6 +25,12 @@ All notable changes are listed here. The format follows
   small edit that run 12's review asks for. The confirmed count, 33 of 37, does not change.
 
 ### Added
+- **A verified test also comes marked as an expected failure,** ready to commit before the bug is
+  fixed: a strict `xfail` in pytest, `test.failing` in Jest 28.1 and later, `test.fails` in Vitest.
+  It is shown in a folded section of the report only after it passed in the sandbox on the current
+  code. On 172 confirmed backtest tests, all 114 that could be marked passed before the fix and
+  failed with the real fix ([results](results/expected-failure/README.md)). Type-level tests,
+  tests on older Jest and tests already marked get the plain test only.
 - **Tests also run on the oldest framework version the project's CI covers.** When CI tests an
   older React than the checkout has (jotai: 17 beside 18), setup installs it beside the checkout,
   and a reproduced test runs there too, in a copy. A test that passes with the fix only on the
