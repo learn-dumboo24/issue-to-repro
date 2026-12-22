@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A trial on your own fixed issues** (`examples/issue-to-repro-trial.yml`,
+  `.github/workflows/trial.yml`, `issue-to-repro trial plan|run`). The plan picks the repository's
+  newest fixed issues and states the cost without any model call; the run needs a spending limit,
+  stops before any issue that could pass it, runs only in the Docker sandbox, checks each test
+  against the maintainers' real fix and posts nothing. `dataset build` can look up only the newest
+  fixes, so a large history costs few API calls.
 - **JavaScript and TypeScript projects tested with vitest or jest.** A Node checkout gets its
   pinned Node or the LTS of the commit's era, an install from its own npm, pnpm or yarn lockfile
   with scripts off, and its own test runner with a JSON reporter. Monorepos run a test from the

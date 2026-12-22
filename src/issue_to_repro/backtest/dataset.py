@@ -49,8 +49,12 @@ def build_dataset(
     checkout: str | Path,
     since: str = "2019-01-01",
     fetch: Callable[[str, int], dict[str, Any]] = fetch_issue,
+    newest: int | None = None,
 ) -> tuple[list[Case], list[Skipped]]:
-    """Mine `checkout` (a clone of `repo`) and attach issue text. Unknown errors propagate."""
+    """Mine `checkout` (a clone of `repo`) and attach issue text. Unknown errors propagate.
+
+    With `newest`, only the most recent fixes are looked up, newest first, until that many cases
+    are found, so a large history costs few API calls."""
     cases: list[Case] = []
     skipped: list[Skipped] = []
 
@@ -67,7 +71,12 @@ def build_dataset(
         closed = {int(n) for n in ISSUE_REF.findall(f"{pr['title']}\n{pr['body']}")}
         return closed.pop() if len(closed) == 1 else None
 
-    for fix in find_fix_commits(checkout, since=since, resolve_pr=resolve_pr):
+    fixes = list(find_fix_commits(checkout, since=since, resolve_pr=resolve_pr))
+    if newest is not None:
+        fixes.reverse()
+    for fix in fixes:
+        if newest is not None and len(cases) >= newest:
+            break
         try:
             issue = fetch(repo, fix.issue_number)
         except urllib.error.HTTPError as exc:

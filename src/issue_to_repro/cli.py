@@ -122,6 +122,22 @@ def build_parser() -> argparse.ArgumentParser:
     bench_verify.add_argument("--only", help="Comma-separated issue numbers (default: all)")
     bench_verify.add_argument("--out", help="Also write per-task checks here (.jsonl)")
 
+    trial = commands.add_parser(
+        "trial", help="Try the team on a repository's own fixed issues (nothing posted)"
+    )
+    trial_commands = trial.add_subparsers(dest="trial_command", required=True)
+    trial_plan = trial_commands.add_parser("plan", help="Pick the issues and state the cost")
+    trial_plan.add_argument("--repo", required=True, help="owner/name")
+    trial_plan.add_argument("--checkout", required=True, help="Clone of --repo with full history")
+    trial_plan.add_argument("--out-dir", required=True, help="Where to write the plan")
+    trial_plan.add_argument("--issues", type=int, default=10, help="How many fixed issues")
+    trial_plan.add_argument("--since", default="2019-01-01", help="Only fixes after this date")
+    trial_plan.add_argument("--summary", help="Also write the plan as Markdown here")
+    trial_run = trial_commands.add_parser("run", help="Run a plan under a spending limit")
+    trial_run.add_argument("--plan-dir", required=True)
+    trial_run.add_argument("--source", required=True, help="Clone of the repository")
+    trial_run.add_argument("--max-usd", type=float, help="Spending limit in US dollars")
+    trial_run.add_argument("--summary", help="Also write the result as Markdown here")
     shadow = commands.add_parser("shadow", help="Shadow mode on real open issues (nothing posted)")
     shadow_commands = shadow.add_subparsers(dest="shadow_command", required=True)
     shadow_run = shadow_commands.add_parser(
@@ -225,6 +241,13 @@ def main(argv: list[str] | None = None) -> None:
             _bench_export(args.dataset, args.source, args.results, args.out)
         else:
             _bench_verify(args.tasks, args.source, args.only, args.out)
+    elif args.command == "trial":
+        if args.trial_command == "plan":
+            _trial_plan(
+                args.repo, args.checkout, args.out_dir, args.issues, args.since, args.summary
+            )
+        else:
+            _trial_run(args.plan_dir, args.source, args.max_usd, args.summary)
     elif args.command == "shadow":
         if args.shadow_command == "run":
             _shadow_run(args.config, args.out, args.repos, args.per_repo, args.skip_tried)
@@ -570,6 +593,47 @@ def _shadow_collect(eval_dir: str, out: str, models: str) -> None:
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text("".join(json.dumps(asdict(r)) + "\n" for r in rows), encoding="utf-8")
     print(f"{len(rows)} results written to {out}")
+
+
+def _trial_plan(
+    repo: str, checkout: str, out_dir: str, issues: int, since: str, summary: str | None
+) -> None:
+    from pathlib import Path
+
+    from . import trial
+    from .backtest.dataset import build_dataset
+    from .config import get_settings
+
+    if issues < 1:
+        raise SystemExit("--issues must be at least 1")
+    cases, _ = build_dataset(repo, checkout, since=since, newest=issues)
+    plan = trial.make_plan(repo, cases, get_settings())
+    trial.write_plan(plan, cases, Path(out_dir))
+    markdown = trial.plan_markdown(plan)
+    if summary:
+        Path(summary).write_text(markdown, encoding="utf-8")
+    print(markdown, end="")
+
+
+def _trial_run(plan_dir: str, source: str, max_usd: float | None, summary: str | None) -> None:
+    from pathlib import Path
+
+    from . import trial
+    from .backtest.report import load_results
+    from .config import get_settings
+
+    folder = Path(plan_dir)
+    try:
+        trial.run_trial(folder, source, max_usd, get_settings())
+    except (ValueError, RuntimeError) as exc:
+        raise SystemExit(str(exc)) from None
+    plan, _ = trial.read_plan(folder)
+    results_path = folder / trial.RESULTS_FILE
+    results = load_results(results_path) if results_path.exists() else []
+    markdown = trial.trial_markdown(plan, results)
+    if summary:
+        Path(summary).write_text(markdown, encoding="utf-8")
+    print(markdown, end="")
 
 
 def _shadow_report(results: str, title: str, out: str | None) -> None:
