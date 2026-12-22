@@ -92,7 +92,8 @@ maintainers' fix could not pass because the fix changed the API the reporter use
 lost bugs are type tests that ts-jest reports as a suite that failed to run rather than a failing
 test (now counted as failing). A person reviewed 20 of its tests: 18 correct as written, 2 that
 check only that the old error is gone, and 0 wrong. The rule that crash tests also check the right
-result (#32) fixes one of the two; the other, jotai#297, is still open. The review also found that
+result (#32) fixes one of the two, and its extension to crashes in ordinary documented use, such
+as a component that should render, fixes the other (jotai#297). The review also found that
 jotai#2168's test nearly copies the maintainers' own, so it is left out of the counts and every
 confirmed test is now checked for this.
 

@@ -91,6 +91,12 @@ Rules for the test:
   the library must reject (an invalid value, a failed check) is still rejected, for example
   `success` is false or the library's own error type is thrown, without pinning its message;
   and where the docs or existing tests already show what a call returns, assert that.
+- When the crashing code is ordinary use that the docs or existing tests show working (reading
+  a derived value, an update, a render), no fix will make it throw a clearer error: assert that
+  it completes with the result those docs or tests show, not only that the error's message
+  changed. In a component test, assert what the page shows after the step (for example
+  `await findByText('count: 2')`) rather than a flag the test sets itself, and leave out
+  wrappers such as StrictMode that the reporter does not use and the failure does not need.
 - A hang, an endless loop or re-render, or a leak has to fail quickly: a run that times out or
   runs out of memory counts as an error, not as a reproduction. Put a bound in the test's own
   code, such as a component or callback that counts its renders or calls and throws past a
@@ -136,7 +142,9 @@ OF THE REPORTED BUG. Accept only if all of these hold:
   longer happens (by its error type or message, not that nothing is thrown), not also the result
   the reporter hopes for; but it still checks what every fix keeps (invalid input still
   rejected, or a result the docs or existing tests already show), so it cannot pass if the call
-  wrongly succeeds;
+  wrongly succeeds; and where the crashing code is ordinary documented use, it asserts that the
+  code completes with the documented result (in a component test, what the page shows), so a
+  fix that only renames the error cannot pass;
 - when the complaint is about a type, it asserts the type (expectTypeOf, assertType,
   // @ts-expect-error), and any type error in the output is that asserted mismatch, not a wrong
   import or an unrelated compile error;

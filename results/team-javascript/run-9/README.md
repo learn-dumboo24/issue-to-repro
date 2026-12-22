@@ -104,7 +104,8 @@ fix, with the real fix, and with a deliberately wrong fix:
 - **jotai#297:** the test still passed when only the error's wording changed. Asserting that
   `actionError` is null and that the page shows `count: 2` fixes it; StrictMode can go, but
   Suspense must stay or the test crashes. The rerun with the crash-test rule left this test as
-  it was, so the rule does not yet reach this case.
+  it was; a later rule for crashes in ordinary documented use now writes this assertion, and the
+  rerun test fails on a fix that only renames the error.
 
 They also noted three tests that read stricter than the issue but are right: luxon#724 accepts
 any whole minute because the reporter shows 50 but asks for rounding, which could give 51;
