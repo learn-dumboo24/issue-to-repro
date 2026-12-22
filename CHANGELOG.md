@@ -73,6 +73,12 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- **A crash in ordinary documented use is tested by its result.** When the crashing code is use
+  the docs or existing tests show working, no fix will throw a clearer error instead, so the test
+  also asserts the documented result; a component test asserts what the page shows after the
+  step and leaves out wrappers the failure does not need. jotai#297 (run 9) now drops StrictMode
+  and waits for `count: 2`, and fails on a fix that only renames the error; zod#1001, zod#5675
+  and zod#6220 still pass their real fixes.
 - **A crash test also checks what every fix keeps.** The reproducer still asserts only that the
   reported crash is gone, not the value the reporter hopes for, but now also checks that input
   the library must reject is still rejected, or a result the docs or existing tests already show.
