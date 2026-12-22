@@ -151,7 +151,7 @@ def test_verified_reproduction_end_to_end(workspace, settings):
     assert attempt["result"]["verdict"] == "reproduced"
     assert run.llm_calls == 6 and run.prompt_tokens == 600 and run.output_tokens == 60
     # Haiku: triager x2 and reporter; Opus: reproducer x2 and reviewer. Each 100 in, 10 out.
-    expected = 3 * (100 * 0.10 + 10 * 0.50) / 1e6 + 3 * (100 * 4.0 + 10 * 20.0) / 1e6
+    expected = 3 * (100 * 2.0 + 10 * 10.0) / 1e6 + 3 * (100 * 4.0 + 10 * 20.0) / 1e6
     assert run.cost_usd == pytest.approx(expected)
     # The reporter is told what the sandbox and reviewer decided, not what a model claimed.
     facts = script.calls("reporter")[0]["messages"][0]["content"]
@@ -167,10 +167,10 @@ def test_requests_use_effort_caching_and_fallbacks_where_supported(workspace, se
     )
     run_team(prompt(workspace), settings, script)
     triage = script.calls("triager")[0]
-    assert triage["model"] == "claude-haiku-5-5"
+    assert triage["model"] == "claude-sonnet-5-6"
     assert triage["output_config"] == {"effort": "low"}
     assert triage["cache_control"] == {"type": "ephemeral"}
-    assert "fallbacks" not in triage  # Haiku has no server-side fallback
+    assert triage["fallbacks"] == "default"  # Sonnet 5.6 has a server-side fallback
     names = [t["name"] for t in triage["tools"]]
     assert names == ["find_code", "search_code", "read_file", "report_triage"]
     assert all(t["input_schema"]["additionalProperties"] is False for t in triage["tools"])
@@ -179,6 +179,11 @@ def test_requests_use_effort_caching_and_fallbacks_where_supported(workspace, se
     team.call("reviewer", "claude-opus-5-5", "high", agents.REVIEWER_SYSTEM, [], [])
     [request] = team.client.calls("reviewer")
     assert request["fallbacks"] == "default" and request["betas"] == [FALLBACK_BETA]
+    # Haiku has none.
+    team = Team(settings, Script(triager=[reply(text("ok"))]))
+    team.call("triager", "claude-haiku-5-5", "low", agents.TRIAGER_SYSTEM, [], [])
+    [request] = team.client.calls("triager")
+    assert "fallbacks" not in request
 
 
 def test_non_bugs_get_no_reproduction(workspace, settings):

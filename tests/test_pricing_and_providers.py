@@ -44,7 +44,9 @@ def spending(prompt_tokens: int):
 def test_spend_cap_stops_before_a_case_that_might_not_fit(backtest_setup):
     cases, prepare, out = two_cases(backtest_setup)
     # Worst case per case: 100k*$2/M + 16k*$10/M = $0.36. First case spends $0.20 (100k at $2/M).
-    settings = Settings(**CLAUDE, backtest_max_tokens=100_000, backtest_max_usd=0.50)
+    settings = Settings(
+        **CLAUDE, backtest_max_tokens=100_000, backtest_max_usd=0.50, anthropic_max_tokens=16_000
+    )
     messages: list[str] = []
     results = run_backtest(cases, out, prepare, spending(100_000), settings, log=messages.append)
     assert [r.issue_number for r in results] == [12]

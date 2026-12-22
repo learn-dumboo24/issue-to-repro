@@ -20,6 +20,8 @@ PRICES: dict[str, Price] = {
     "claude-haiku-5-5": Price(0.10, 0.50),  # prompts up to 100K tokens
     "claude-sonnet-5-5": Price(2.00, 10.00),
     "claude-opus-5-5": Price(4.00, 20.00),
+    "claude-sonnet-5-6": Price(2.00, 10.00),
+    "claude-opus-5-6": Price(4.00, 20.00),
 }
 
 

@@ -16,17 +16,18 @@ class Settings(BaseSettings):
     # sandboxes set ANTHROPIC_BASE_URL for their own use, which would redirect our calls.
     claude_api_base_url: str = "https://api.anthropic.com"
     anthropic_api_key: SecretStr | None = None
-    anthropic_max_tokens: int = 16_000
+    # Thinking counts toward it, and the 5.6 tokenizer uses about 30% more tokens: leave room.
+    anthropic_max_tokens: int = 32_000
 
     # One model and effort per agent, configurable so they can follow model releases without code
     # changes. Cheap, fast models where the job is reading; the strongest where it is judgement.
-    triager_model: str = "claude-haiku-5-5"
+    triager_model: str = "claude-sonnet-5-6"
     triager_effort: Effort = "low"
-    reproducer_model: str = "claude-opus-5-5"
+    reproducer_model: str = "claude-opus-5-6"
     reproducer_effort: Effort = "high"
-    reviewer_model: str = "claude-opus-5-5"
+    reviewer_model: str = "claude-opus-5-6"
     reviewer_effort: Effort = "high"
-    reporter_model: str = "claude-haiku-5-5"
+    reporter_model: str = "claude-sonnet-5-6"
     reporter_effort: Effort = "low"
 
     # Retries with exponential backoff on overload / rate-limit / server errors (429, 5xx).

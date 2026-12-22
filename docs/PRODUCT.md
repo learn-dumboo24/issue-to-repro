@@ -27,7 +27,7 @@ each with a measurable bar:
 | 2 | **Reach:** it reproduces most real bugs | 60% or more of reproducible bugs, across 8 or more repos | Python: 70 of 106 fixed issues (66%), 70 of 80 triaged as bugs (88%), 9 repos. JavaScript, run 8: 28 of 40 bugs (70%), 33 of 40 (82%) with the immutable-js rerun; run 9: 28 of 36 (78%); run 10: 25 of 37 (68%); 16 repos over nine runs |
 | 3 | **Zero setup:** works on a repo nobody configured | Sets up 90% of projects with no config file | 106 of 106 Python and 286 of 300 JavaScript checkouts built and ran a test with no config (the newest zod pins a package manager pnpm cannot follow); run 10, 49 of 50 |
 | 4 | **Useful when it fails:** a non-reproduction still helps | Every report names the code involved and what is missing (version, input, OS) | 34 of 34 Python and 60 of 61 JavaScript issues with no test claimed, by an automatic check (run 10, 20 of 20); human review still to do |
-| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Python: estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)). JavaScript: runs 3 and 4, $0.32 and 4.3 to 4.4 minutes of model time; run 5, $0.38 and 5.2 minutes; run 6, $0.38 and 5.0 minutes; run 7, $0.46 and 5.8 minutes; run 8, with the reproducer starting from what the triager read, $0.22 and 2.9 minutes (3.8 minutes per bug); run 9, $0.26 and 3.2 minutes (3.4 minutes per bug); run 10, $0.23 and 2.7 minutes (3.2 minutes per bug). Met |
+| 5 | **Cheap and quick enough to run on every issue** | Under $0.50 and 5 minutes per issue, median | Python: estimated $0.27 and 3.8 minutes median for the default team; about $0.47 and 7 minutes if reasoning runs twice as long ([estimate](../results/team-opus/cost-and-time.md)). JavaScript: runs 3 and 4, $0.32 and 4.3 to 4.4 minutes of model time; run 5, $0.38 and 5.2 minutes; run 6, $0.38 and 5.0 minutes; run 7, $0.46 and 5.8 minutes; run 8, with the reproducer starting from what the triager read, $0.22 and 2.9 minutes (3.8 minutes per bug); run 9, $0.26 and 3.2 minutes (3.4 minutes per bug); run 10, $0.23 and 2.7 minutes (3.2 minutes per bug), all measured with every agent on Opus 5.5. Repriced for the shipped 5.6 mix (Sonnet 5.6 triager and reporter, Opus 5.6 reproducer and reviewer, about 30% more tokens for the same text), the same recorded steps of runs 9 and 10 come to $0.38 to $0.42 and 4.2 to 4.7 minutes per issue at the median, p90 $0.67 to $0.99. Met on the Opus 5.5 runs; close to both limits for the 5.6 mix until run 11 measures it |
 
 Plus two that are not optional: issue text is treated as untrusted input, and the code under test
 runs in a locked-down sandbox.
@@ -40,10 +40,10 @@ failed in earlier live runs.
 
 | Agent | Model (default) | Job | Tools |
 |---|---|---|---|
-| Triager | Claude Haiku 5.5 | Reads the issue, finds the code, labels it bug / question / feature / duplicate / needs-info | search_code, read_file |
-| Reproducer | Claude Opus 5.5 | Writes the smallest failing test and runs it | search_code, read_file, run_reproduction |
-| Reviewer | Claude Opus 5.5, fresh context | Checks the test against the issue; rejects tests of invented behaviour | read_file |
-| Reporter | Claude Haiku 5.5 | Writes the maintainer's comment | none |
+| Triager | Claude Sonnet 5.6 | Reads the issue, finds the code, labels it bug / question / feature / duplicate / needs-info | search_code, read_file |
+| Reproducer | Claude Opus 5.6 | Writes the smallest failing test and runs it | search_code, read_file, run_reproduction |
+| Reviewer | Claude Opus 5.6, fresh context | Checks the test against the issue; rejects tests of invented behaviour | read_file |
+| Reporter | Claude Sonnet 5.6 | Writes the maintainer's comment | none |
 
 The verdict never comes from a model. The sandbox runs the test several times in a locked-down
 container; the reviewer can reject a test the sandbox verified, but can never accept one it did not.

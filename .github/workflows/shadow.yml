@@ -18,7 +18,7 @@ on:
         default: ""
       reproducer_model:
         description: "Claude model for the reproducer and reviewer"
-        default: "claude-opus-5-5"
+        default: "claude-opus-5-6"
 
 permissions:
   contents: read

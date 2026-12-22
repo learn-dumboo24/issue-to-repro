@@ -42,7 +42,16 @@ class Assumptions:
     cache_read_factor: float = 0.1
     seconds_per_call: float = 2.0  # time to first token
     output_tokens_per_second: dict[str, float] = field(
-        default_factory=lambda: {"claude-opus-5-5": 60.0, "claude-haiku-5-5": 200.0}
+        default_factory=lambda: {
+            "claude-opus-5-6": 60.0,
+            "claude-sonnet-5-6": 80.0,
+            "claude-opus-5-5": 60.0,
+            "claude-haiku-5-5": 200.0,
+        }
+    )
+    # The 5.6 models' tokenizer uses about 30% more tokens for the same text.
+    token_factor: dict[str, float] = field(
+        default_factory=lambda: {"claude-opus-5-6": 1.3, "claude-sonnet-5-6": 1.3}
     )
 
 
@@ -76,7 +85,8 @@ class Conversation:
         self.usage = Usage()
 
     def tokens(self, chars: int) -> int:
-        return round(chars / self.a.chars_per_token)
+        factor = self.a.token_factor.get(self.model, 1.0)
+        return round(chars * factor / self.a.chars_per_token)
 
     def add(self, text: str) -> None:
         self.history += len(text)

@@ -82,6 +82,12 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- **The shipped team moves to the 5.6 models:** the reproducer and reviewer on Claude Opus 5.6,
+  the triager and reporter on Claude Sonnet 5.6 (was Haiku 5.5), in `config.py`, `repro.yml` and
+  `shadow.yml`. Both get the server-side refusal fallback; `anthropic_max_tokens` rises to 32,000
+  because thinking counts toward it and the 5.6 tokenizer uses about 30% more tokens. Prices are
+  added, and the cost estimate counts the larger token counts. Repriced, runs 9 and 10 come to
+  $0.38 to $0.42 per issue at the median instead of $0.23 to $0.26.
 - **Shadow mode covers JavaScript and runs with agents outside the process.** The shadow targets
   now include the thirteen JavaScript repositories the backtests cover, and its docs describe the
   Claude team and the `ANTHROPIC_API_KEY` secret. `shadow prepare` and `shadow collect` let

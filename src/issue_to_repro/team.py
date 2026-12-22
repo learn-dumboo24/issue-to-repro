@@ -18,7 +18,13 @@ from .tools import TOOL_SCHEMAS, call_tool
 
 # Models that accept the server-side refusal fallback; on a policy decline the API re-runs the
 # request on a fallback model it chooses, inside the same call.
-FALLBACK_MODELS = {"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"}
+FALLBACK_MODELS = {
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-fable-5-2",
+}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOOL_RESULT_CHARS = 12_000
 MAX_EXTRA_MODEL_CALLS = 3  # per agent loop, beyond its tool-call cap, before it is cut off
