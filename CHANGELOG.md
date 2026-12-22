@@ -17,6 +17,9 @@ All notable changes are listed here. The format follows
 - `backtest usage` and a **Measure cost and time** workflow: the shipped team on unseen fixed
   issues, with the cost and time the API reported per issue and per agent, under a spending limit.
   Backtest rows now keep each agent's usage.
+- **Measured cost and time** on 10 unseen fixed issues (jotai, TanStack Form, cattrs): $0.37 and
+  2 minutes per issue at the median, 9 of 9 claimed tests confirmed by the real fix
+  ([results](results/measured/README.md)). `trial plan` now quotes the measured median.
 - **The reviewer can try a fix.** `try_fix` applies a small change to the code, runs the candidate
   test with it in the sandbox and undoes the change. A test that still fails with a right fix, or
   passes with one that leaves the bug in place, is rejected. In the open bugs run, trying a small

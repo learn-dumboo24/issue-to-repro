@@ -17,15 +17,19 @@ before it is posted.
 claimed tests are confirmed by the maintainers' real fix (97%), 70 of 106 issues end with a
 verified test (66%), and all 106 checkouts ran with no setup. Estimated cost and time: about
 $0.27 and 4 minutes per issue at the median.** On JavaScript and TypeScript projects
-(vitest and jest), the last nine runs of about 50 new issues each: 230 of 255 claimed tests
-confirmed by the real fix (90%; 97%, 87%, 85%, 78%, 95%, 100%, 97%, 79%, 92%) and 423 of 447
-checkouts ran with no setup. The latest, run 11, is the first with the 5.6 models: 34 of 37 claims
-confirmed (92%) and 34 of 38 bugs with a verified test. One test that nearly copies the
+(vitest and jest), the last nine runs of about 50 new issues each: 229 of 255 claimed tests
+confirmed by the real fix (90%; 97%, 87%, 85%, 78%, 95%, 100%, 97%, 79%, 89%) and 423 of 447
+checkouts ran with no setup. The latest, run 11, is the first with the 5.6 models: 33 of 37 claims
+confirmed (89%) and 33 of 38 bugs with a verified test, and a person found 17 of 20 of its tests
+correct as written, 3 needing a small edit and none wrong. One test that nearly copies the
 maintainers' own is left out of these counts.
 
+**Measured on 10 fixed issues it had never seen** (jotai, TanStack Form and cattrs), the shipped
+models cost **$0.37 and took 2 minutes per issue at the median**, and the real fix confirmed all 9
+tests they claimed ([details](results/measured/README.md)).
+
 **Not met yet:** 95% of claimed tests correct as written (92% on the fix check over runs 7 to 11,
-and 16 of 20 on the last human review), and $0.50 and 5 minutes per issue for the shipped models
-(run 11's estimate is $0.57 and 5.6 minutes; live runs now record the exact figure). On 25 open
+and 17 of 20 on the last human review). On 25 open
 bugs with no fix yet, the team claimed 20 tests but only 2 were worth offering, mostly because it
 did not read the issues' comments; it does now.
 [Results and what went wrong](results/team-opus/README.md) ·
@@ -42,7 +46,7 @@ triager      reads the issue, finds the code, labels it   tools: search_code, re
 reproducer   writes the smallest failing test, runs it    tools: search_code, read_file, run_reproduction
    ▲ │
    │ ▼
-reviewer     fresh context; can reject a verified test    tools: read_file
+reviewer     fresh context; can reject a verified test    tools: read_file, try_fix
    │         (rejection goes back to the reproducer)
    ▼
 reporter     fills a structured report                    tool: submit_report
@@ -87,7 +91,7 @@ under `workspace/`, and drop `--dry-run`. Each agent's model and effort can be c
 **Try it on your own fixed issues first.** Copy
 [`examples/issue-to-repro-trial.yml`](examples/issue-to-repro-trial.yml) to `.github/workflows/`
 and run it from the Actions tab. With `max_usd` left empty it picks your newest fixed issues (10 by
-default) and shows what a run would cost on your key, about $0.57 an issue at the median, without
+default) and shows what a run would cost on your key, about $0.37 an issue at the median, without
 spending anything. Run it again with `max_usd` set to your limit, and the run page shows, for each
 issue, whether the team wrote a test that fails before your fix and passes with it, the same check
 as the backtests. It stops before any issue that could take the spend past your limit, and posts
@@ -184,7 +188,7 @@ The same cases can also be run by agents that call the tools through the CLI:
 |---|---|---|---|---|
 | Opus 5.5 team, current rules ([details](results/team-opus/README.md)) | 106 (9 repos) | 72 | 70 (97%) | 66% |
 | Opus 5.5 team, first rules | 106 (9 repos) | 66 | 64 (97%) | 60% |
-| Opus 5.6 team, JavaScript and TypeScript, run 11 ([details](results/team-javascript/run-11/README.md)) | 50 (3 repos) | 37 | 34 (92%) | 68% |
+| Opus 5.6 team, JavaScript and TypeScript, run 11 ([details](results/team-javascript/run-11/README.md)) | 50 (3 repos) | 37 | 33 (89%) | 66% |
 | Opus 5.5 team, JavaScript and TypeScript, run 10 ([details](results/team-javascript/run-10/README.md)) | 50 (5 repos) | 29 | 23 (79%) | 46% |
 | Opus 5.5 team, JavaScript and TypeScript, run 9 ([details](results/team-javascript/run-9/README.md)) | 49 (4 repos) | 29 | 28 (97%) | 57% |
 | Opus 5.5 team, JavaScript and TypeScript, run 8 ([details](results/team-javascript/run-8/README.md)) | 50 (5 new repos) | 28 | 28 (100%) | 56% |
@@ -236,8 +240,8 @@ approval label.
 - **Public repositories only.**
 - **The trust number is checked against real fixes, and by people on two samples so far.** A
   test that the fix makes pass can still assert less than it should. A person reviewed 20
-  confirmed tests from each of JavaScript runs 9 and 10: 18 and then 16 correct as written, 2 and
-  3 needing a small edit, 0 and 1 wrong.
+  confirmed tests from each of JavaScript runs 9, 10 and 11: 18, 16 and 17 correct as written, 2,
+  3 and 3 needing a small edit, 0, 1 and 0 wrong.
 - **The triage rules were adjusted on the same backtest issues**, so the reach gain from the
   current rules is an upper bound until it holds on new issues.
 - **Contamination:** fixed issues are public, so models may have seen them, maintainers' tests
