@@ -48,9 +48,10 @@ def prepare(
         existing = case_dir / "case.json"
         if existing.exists():
             done = json.loads(existing.read_text(encoding="utf-8"))
-            if "checkout" in done:
+            if "checkout" in done and Path(done["checkout"]).is_dir():
                 rows.append(done)
                 continue
+            # A checkout deleted since (e.g. to free disk space) is prepared again (#41).
         case_dir.mkdir(parents=True, exist_ok=True)
         row: dict[str, Any] = {"case_id": case.case_id, "case_dir": str(case_dir.resolve())}
         try:
