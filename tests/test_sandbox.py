@@ -270,3 +270,31 @@ def test_a_test_that_accepts_two_outcomes_gets_a_note(tmp_path):
         test.write_text(code)
         assert _either_or_note(test) is None
     assert _either_or_note(tmp_path / "missing.test.ts") is None
+
+
+def test_two_try_fix_calls_at_once_are_refused(workspace):
+    """Run 12: two try_fix calls on one checkout mixed their edits and both answers were wrong."""
+    import os
+    import subprocess
+
+    from issue_to_repro.tools.sandbox import FIX_LOCK, fix_in_progress, fix_lock
+
+    run_reproduction(str(workspace), "test_issue_repro_8.py", FAILING)
+    right = [{"path": "demo/__init__.py", "old": "return a - b", "new": "return a + b"}]
+    with fix_lock(workspace):
+        assert fix_in_progress(workspace)
+        with pytest.raises(ValueError, match="Another try_fix"):
+            try_fix(str(workspace), "test_issue_repro_8.py", right)
+        with pytest.raises(ValueError, match="try_fix"):
+            run_reproduction(str(workspace), "test_issue_repro_8.py", FAILING)
+    assert not fix_in_progress(workspace) and not (workspace / FIX_LOCK).exists()
+    # A lock left by a process that died is taken over.
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    (workspace / FIX_LOCK).write_text(str(gone.pid))
+    assert not fix_in_progress(workspace)
+    assert try_fix(str(workspace), "test_issue_repro_8.py", right)["passes_with_fix"] is True
+    (workspace / FIX_LOCK).write_text(str(os.getpid()))  # a live holder
+    with pytest.raises(ValueError, match="Another try_fix"):
+        try_fix(str(workspace), "test_issue_repro_8.py", right)
+    (workspace / FIX_LOCK).unlink()

@@ -17,23 +17,25 @@ before it is posted.
 claimed tests are confirmed by the maintainers' real fix (97%), 70 of 106 issues end with a
 verified test (66%), and all 106 checkouts ran with no setup. Estimated cost and time: about
 $0.27 and 4 minutes per issue at the median.** On JavaScript and TypeScript projects
-(vitest and jest), the last nine runs of about 50 new issues each: 229 of 255 claimed tests
-confirmed by the real fix (90%; 97%, 87%, 85%, 78%, 95%, 100%, 97%, 79%, 89%) and 423 of 447
-checkouts ran with no setup. The latest, run 11, is the first with the 5.6 models: 33 of 37 claims
-confirmed (89%) and 33 of 38 bugs with a verified test, and an AI-assisted review found 17 of 20 of its tests
-correct as written, 3 needing a small edit and none wrong. One test that nearly copies the
+(vitest and jest), the last ten runs of about 50 new issues each: 263 of 294 claimed tests
+confirmed by the real fix (89%; 97%, 87%, 85%, 78%, 95%, 100%, 97%, 79%, 89%, 87%) and 469 of 497
+checkouts ran with no setup. The latest, run 12, is on three projects new to the team (React Hook
+Form, Redux Toolkit and TanStack Form) and jotai: 34 of 39 claims confirmed (87%) and 34 of 39 bugs
+with a verified test; two of the five misses come from the dataset, not the tests. Run 11, the
+first with the 5.6 models, had 33 of 37 confirmed, and an AI-assisted review found 17 of 20 of its
+tests correct as written, 3 needing a small edit and none wrong. One test that nearly copies the
 maintainers' own is left out of these counts.
 
 **Measured on 10 fixed issues it had never seen** (jotai, TanStack Form and cattrs), the shipped
 models cost **$0.37 and took 2 minutes per issue at the median**, and the real fix confirmed all 9
 tests they claimed ([details](results/measured/README.md)).
 
-**Not met yet:** 95% of claimed tests correct as written (92% on the fix check over runs 7 to 11,
+**Not met yet:** 95% of claimed tests correct as written (91% on the fix check over runs 7 to 12,
 and 17 of 20 on the last AI-assisted review; no human review has been done yet). On 25 open
 bugs with no fix yet, the team claimed 20 tests but only 2 were worth offering, mostly because it
 did not read the issues' comments; it does now.
 [Results and what went wrong](results/team-opus/README.md) ·
-[JavaScript results](results/team-javascript/run-11/README.md) ·
+[JavaScript results](results/team-javascript/run-12/README.md) ·
 [Cost and time estimate](results/team-opus/cost-and-time.md) ·
 [Product bars and roadmap](docs/PRODUCT.md)
 
@@ -59,8 +61,8 @@ reporter     fills a structured report                    tool: submit_report
 | Reviewer | Claude Opus 5.6, high effort | Catches tests that assert invented behaviour, mock internals or pin output the issue never stated |
 | Reporter | Claude Sonnet 5.6, low effort | Fills fields; the comment itself is rendered in code |
 
-The results below up to run 10 were measured with every agent on Claude Opus 5.5; JavaScript run 11
-ran every agent on Opus 5.6. The shipped mix (Sonnet 5.6 triager and reporter) has run live, on
+The results below up to run 10 were measured with every agent on Claude Opus 5.5; JavaScript runs 11
+and 12 ran every agent on Opus 5.6. The shipped mix (Sonnet 5.6 triager and reporter) has run live, on
 this repository's own #41, but has not been backtested as a whole.
 
 The order is fixed in code (`team.py`), not chosen by a model. **The verdict never comes from a
@@ -188,6 +190,7 @@ The same cases can also be run by agents that call the tools through the CLI:
 |---|---|---|---|---|
 | Opus 5.5 team, current rules ([details](results/team-opus/README.md)) | 106 (9 repos) | 72 | 70 (97%) | 66% |
 | Opus 5.5 team, first rules | 106 (9 repos) | 66 | 64 (97%) | 60% |
+| Opus 5.6 team, JavaScript and TypeScript, run 12 ([details](results/team-javascript/run-12/README.md)) | 50 (4 repos, 3 new) | 39 | 34 (87%) | 68% |
 | Opus 5.6 team, JavaScript and TypeScript, run 11 ([details](results/team-javascript/run-11/README.md)) | 50 (3 repos) | 37 | 33 (89%) | 66% |
 | Opus 5.5 team, JavaScript and TypeScript, run 10 ([details](results/team-javascript/run-10/README.md)) | 50 (5 repos) | 29 | 23 (79%) | 46% |
 | Opus 5.5 team, JavaScript and TypeScript, run 9 ([details](results/team-javascript/run-9/README.md)) | 49 (4 repos) | 29 | 28 (97%) | 57% |

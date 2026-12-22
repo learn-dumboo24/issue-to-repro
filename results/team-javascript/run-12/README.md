@@ -155,6 +155,10 @@ for the first.
    commits name an issue, check that the first one is the whole fix.
 5. **Keep yarn's own output in a setup error,** which is where the reason is.
 
+All five are fixed since this run. The figures above are as measured with the tool and dataset
+the run used. The corrected dataset gives #12665 its full fix and leaves #12235 out
+(`datasets/README.md`).
+
 A few agents piped a tool's output through `python` or `grep` to read it, and one built a tool's
 input with a short script, which their briefs do not allow. None reported reading the project's
 history or the fix.

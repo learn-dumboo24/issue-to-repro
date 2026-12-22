@@ -956,3 +956,48 @@ def test_the_run_script_swaps_in_the_older_packages_only_in_its_copy(tmp_path):
     )
     assert (root / "node_modules" / "@testing-library" / "react").is_dir()
     assert not (copy / node.OLDER_DIR).exists()
+
+
+def test_a_sibling_changed_after_its_build_is_built_again(tmp_path):
+    """TanStack/form#523: a trial fix in form-core after the build; the test loaded the old dist."""
+    import os
+
+    root = _package(tmp_path / "form", {"workspaces": ["packages/*"]})
+    core = _package(root / "packages" / "core", {"name": "@t/core", "main": "dist/index.js"})
+    react = _package(
+        root / "packages" / "react", {"name": "@t/react", "dependencies": {"@t/core": "*"}}
+    )
+    (core / "src").mkdir()
+    source = core / "src" / "index.ts"
+    source.write_text("export const a = 1;\n")
+    assert node.stale_builds(root, react) == []  # never built by the sandbox
+
+    from issue_to_repro.tools import sandbox
+
+    sandbox._mark_built(react, ["../core"])
+    marker = core / node.BUILT_MARKER
+    os.utime(marker, (1_000_000, 1_000_000))
+    for old in (source, core / "package.json", core / "src"):
+        os.utime(old, (999_000, 999_000))
+    (core / "dist").mkdir()
+    (core / "dist" / "index.js").write_text("")  # build output never counts as a change
+    os.utime(core / "dist" / "index.js", (2_000_000, 2_000_000))
+    assert node.stale_builds(root, react) == []
+    os.utime(source, (2_000_000, 2_000_000))  # the fix edits the source
+    assert node.stale_builds(root, react) == [core]
+
+
+def test_component_tests_get_their_own_extension(tmp_path):
+    """Run 12: React Hook Form's tests are mostly .test.ts, its component tests .test.tsx."""
+    _write(tmp_path, {"devDependencies": {"jest": "29"}})
+    tests = tmp_path / "src" / "__tests__"
+    tests.mkdir(parents=True)
+    for name in ("a.test.ts", "b.test.ts", "c.test.ts", "form.test.tsx"):
+        (tests / name).write_text("")
+    assert node.test_extension(tmp_path) == ".test.ts"
+    assert node.component_extension(tmp_path) == ".test.tsx"
+    note = node.setup_note(tmp_path)
+    assert "issue-repro-<issue number>.test.tsx" in note and "JSX" in note
+    (tests / "form.test.tsx").unlink()
+    assert node.component_extension(tmp_path) is None
+    assert "JSX" not in node.setup_note(tmp_path)

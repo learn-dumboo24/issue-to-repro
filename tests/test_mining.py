@@ -52,3 +52,23 @@ def test_follows_a_squash_merge_to_the_issue_its_pull_request_closes(history):
     assert [c.issue_number for c in cases] == [12, 50]
     assert cases[1].fix_commit == squash
     assert asked == [40, 41]  # only commits that close nothing themselves
+
+
+def test_a_follow_up_within_a_month_completes_the_fix(history):
+    """react-hook-form#12665: a one-line commit named the issue, and a second commit five days
+    later finished the fix. The fix check needs both; a backport or a revert keeps the fix."""
+    from conftest import commit
+
+    repo, base, _ = history
+    later = commit(
+        repo, "Finish rounding, fixes #12", {"pkg/util.py": "y = 1\n", "tests/u.py": "1"}
+    )
+    case = next(c for c in find_fix_commits(repo, since="2020-01-01") if c.issue_number == 12)
+    assert (case.fix_commit, case.base_commit) == (later, base)
+    assert case.subject == "Fix rounding"
+    assert case.source_files == ("pkg/core.py", "pkg/util.py")
+    assert case.test_files == ("tests/test_core.py", "tests/u.py")
+    # react-hook-form#10734: the fix was reverted three weeks later; the revert is no follow-up.
+    commit(repo, 'Revert "Finish rounding, fixes #12"', {"pkg/util.py": "", "tests/u.py": ""})
+    case = next(c for c in find_fix_commits(repo, since="2020-01-01") if c.issue_number == 12)
+    assert case.fix_commit == later

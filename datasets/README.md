@@ -28,3 +28,9 @@ add it to `sources.json`; the workflow runs on push and uploads the files as an 
 same `dataset build` logic, with issue and pull request text read through GitHub search.
 TanStack Form issues #2317, #2254 and #2238 were used by the cost measurement
 (`results/measured/`), so they are not new to the team.
+
+**Corrected after run 12.** Mining now takes a fix's follow-up commits that name the same issue
+within 30 days (not backports or reverts), and leaves out issues labelled as not a bug, such as
+"work as designed". In `react-hook-form`, six cases now end at their follow-up commit (#8584,
+#10139, #11910, #12665, #13618, #13844), and #12235 is left out, so the file has 218 cases. Run
+12 used the file as it was before; its figures stay as measured.

@@ -13,7 +13,8 @@ import shutil
 import subprocess
 import tempfile
 import tomllib
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -104,7 +105,7 @@ def combine(outcomes: list[RunOutcome]) -> Verdict:
 def test_name_rule(root: Path) -> tuple[re.Pattern[str], str]:
     """The file-name rule for reproduction tests in this checkout, and how to say it."""
     if node.is_node_checkout(root):
-        return node.TEST_NAME, "issue-repro*.test.js or issue-repro*.test.ts"
+        return node.TEST_NAME, "issue-repro*.test.js, .test.ts or .test.tsx"
     return TEST_NAME, "test_issue_repro*.py"
 
 
@@ -119,6 +120,8 @@ def run_reproduction(repo_dir: str, test_relpath: str, test_code: str) -> dict[s
     pattern, described = test_name_rule(root)
     if root not in target.parents or not pattern.match(target.name):
         raise ValueError(f"test_relpath must be a file named {described} inside the checkout")
+    if fix_in_progress(root):
+        raise ValueError(BUSY.replace("try_fix is running", "try_fix is still applied"))
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(test_code, encoding="utf-8")
     result = _run_repeatedly(root, target)
@@ -201,6 +204,59 @@ def rerun_test(repo_dir: str, test_relpath: str) -> dict[str, Any]:
     return _run_repeatedly(root, target)
 
 
+# One try_fix at a time per checkout: two side by side mixed their edits, and one was left in
+# redux-toolkit#4749's checkout. The lock holds the process id, so a lock left by a process that
+# died is taken over.
+FIX_LOCK = ".issue-repro-try-fix.lock"
+BUSY = (
+    "Another try_fix is running on this checkout. Wait for its answer and then call again: two "
+    "at once would mix their edits."
+)
+
+
+def _lock_holder(lock: Path) -> int | None:
+    try:
+        pid = int(lock.read_text(encoding="utf-8").strip() or 0)
+    except (OSError, ValueError):
+        return None
+    if pid <= 0:
+        return None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return None
+    except PermissionError:
+        return pid
+    return pid
+
+
+@contextmanager
+def fix_lock(root: Path) -> Iterator[None]:
+    """Hold the checkout's try_fix lock, or raise ValueError while another holds it."""
+    lock = root / FIX_LOCK
+    for _ in range(2):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            if _lock_holder(lock) is not None:
+                raise ValueError(BUSY) from None
+            lock.unlink(missing_ok=True)  # left by a process that died
+    else:
+        raise ValueError(BUSY)
+    try:
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        yield
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+def fix_in_progress(root: Path) -> bool:
+    lock = root / FIX_LOCK
+    return lock.is_file() and _lock_holder(lock) is not None
+
+
 MAX_FIX_EDITS = 5
 MAX_FIX_CHARS = 4_000
 FIX_OFF_LIMITS = ("node_modules", ".git", ".venv")
@@ -219,6 +275,11 @@ def try_fix(repo_dir: str, test_relpath: str, edits: list[dict[str, str]]) -> di
     pattern, described = test_name_rule(root)
     if root not in target.parents or not pattern.match(target.name) or not target.is_file():
         raise ValueError(f"{test_relpath!r} is not an existing {described} in the checkout")
+    with fix_lock(root):
+        return _try_fix(root, target, edits)
+
+
+def _try_fix(root: Path, target: Path, edits: list[dict[str, str]]) -> dict[str, Any]:
     if not isinstance(edits, list) or not 1 <= len(edits) <= MAX_FIX_EDITS:
         raise ValueError(f"give between 1 and {MAX_FIX_EDITS} edits")
     if sum(len(str(e.get("new", ""))) for e in edits) > MAX_FIX_CHARS:
@@ -569,22 +630,35 @@ def _run_node_once(
     args = [*flags, entry, *node.test_arguments(fw, relpath, node.test_config(package, fw))]
     zone = zone or node.project_zone(package) or node.project_zone(root)
     env = {"TZ": zone} if zone else {}
-    done = _node_exec(root, package, args, timeout_s, env=env, older=older)
+    owner = node.owning_package(root, target)
+    # Builds made in place (the local sandbox) are marked, and rebuilt once a trial fix or the
+    # real fix changes the package; the Docker sandbox builds in a fresh copy every time.
+    in_place = get_settings().sandbox != "docker" and older is None
+    stale = (
+        [os.path.relpath(p, package) for p in node.stale_builds(root, owner)] if in_place else []
+    )
+    done = _node_exec(
+        root, package, args, timeout_s, bool(stale), env, stale or (".",), older=older
+    )
     if isinstance(done, tuple):
         return done
+    if stale and done.returncode != BUILD_FAILED:
+        _mark_built(package, stale)
     output = done.stdout + "\n" + done.stderr
     outcome = RunOutcome(node.classify(done.returncode, output))
-    builds = _builds(root, package, node.owning_package(root, target))
+    builds = _builds(root, package, owner)
     if outcome in (RunOutcome.INVALID, RunOutcome.ERROR) and builds and CANNOT_FIND.search(output):
         built = _node_exec(root, package, args, timeout_s, True, env, builds, older=older)
         if isinstance(built, tuple):
             return built
         done = built
+        if in_place and done.returncode != BUILD_FAILED:
+            _mark_built(package, [d for d in builds if d != "."])
         output = done.stdout + "\n" + done.stderr
         outcome = RunOutcome(node.classify(done.returncode, output))
-        if done.returncode == BUILD_FAILED:
-            outcome = RunOutcome.ERROR
-            output += "\nThe package's build script failed, so it cannot be imported by name."
+    if done.returncode == BUILD_FAILED:
+        outcome = RunOutcome.ERROR
+        output += "\nThe package's build script failed, so it cannot be imported by name."
     summary = node.failure_summary(output) + _stderr_tail(done.stderr, outcome)
     if outcome is RunOutcome.PASSED:
         errors = _type_errors(root, target, timeout_s)
@@ -628,6 +702,11 @@ CANNOT_FIND = re.compile(
     r"Cannot find module|ERR_MODULE_NOT_FOUND|Failed to resolve (?:import|entry)"
 )
 BUILD_FAILED = 97
+
+
+def _mark_built(package: Path, dirs: Sequence[str]) -> None:
+    for folder in dirs:
+        (package / folder / node.BUILT_MARKER).write_text("", encoding="utf-8")
 
 
 def _builds(root: Path, package: Path, owner: Path | None = None) -> list[str]:

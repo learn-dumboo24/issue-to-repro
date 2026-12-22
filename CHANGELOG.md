@@ -7,6 +7,16 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **The five tool faults found in run 12.**
+  - A project whose tests are mostly `.ts` but whose component tests are `.tsx` (React Hook Form,
+    TanStack Form) is told to name a component test `.tsx` and write it in JSX.
+  - In the local sandbox, a workspace package the test depends on is built again when its files
+    changed after the sandbox built it, so a trial fix or the real fix there takes effect.
+  - A second `try_fix` on the same checkout is refused while one is running, and so is a
+    reproduction run while a trial fix is applied.
+  - Mining takes a fix's follow-up commits within 30 days (not backports or reverts) and leaves
+    out issues labelled as not a bug. `datasets/react-hook-form.jsonl` is corrected to match.
+  - A failed setup command's error keeps what it printed on stdout, where yarn gives the reason.
 - **The reviews of runs 9, 10 and 11 are AI-assisted, not human.** They were written with
   Claude, and the README, product page, run write-ups and this changelog called them human
   reviews or said a person reviewed the tests. The figures are unchanged (18, 16 and 17 of 20

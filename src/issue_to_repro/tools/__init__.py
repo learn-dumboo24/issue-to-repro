@@ -115,8 +115,8 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
         "description": (
             "Write a test file into the checkout and run it several times in the sandbox with the "
             "project's test runner. Python: pytest, file named test_issue_repro*.py. JavaScript "
-            "or TypeScript: the project's vitest or jest, file named issue-repro*.test.js or "
-            ".test.ts. Returns the verdict: reproduced (every test fails on every run), "
+            "or TypeScript: the project's vitest or jest, file named issue-repro*.test.js, "
+            ".test.ts or .test.tsx. Returns the verdict: reproduced (every test fails on every run), "
             "not_reproduced, flaky, or invalid (import, syntax or collection errors, or some "
             "tests pass), with the failure output."
         ),

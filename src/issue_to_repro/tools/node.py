@@ -260,10 +260,9 @@ def entry_needs_build(package: Path) -> bool:
     return any(not (package / e).exists() and not (package / f"{e}.js").exists() for e in entries)
 
 
-def sibling_builds(root: Path, package: Path) -> list[Path]:
-    """Workspace packages that `package` depends on, directly or through each other, whose entry
-    is missing until they are built; dependencies first. TanStack Form's React tests load
-    @tanstack/form-core by name, which exists only after its build."""
+def workspace_dependencies(root: Path, package: Path) -> list[Path]:
+    """Workspace packages that `package` depends on, directly or through each other;
+    dependencies first."""
     named: dict[str, Path] = {}
     for member in workspace_packages(root):
         name = package_json(member).get("name")
@@ -277,15 +276,47 @@ def sibling_builds(root: Path, package: Path) -> list[Path]:
             return
         seen.add(current)
         data = package_json(current)
-        for dep in {**_dependencies(data), **(data.get("peerDependencies") or {})}:
+        for dep in sorted({**_dependencies(data), **(data.get("peerDependencies") or {})}):
             member = named.get(dep)
             if member is not None and member != package:
                 visit(member)
-        if current != package and entry_needs_build(current):
+        if current != package:
             order.append(current)
 
     visit(package)
     return order
+
+
+def sibling_builds(root: Path, package: Path) -> list[Path]:
+    """Workspace packages that `package` depends on whose entry is missing until they are built;
+    dependencies first. TanStack Form's React tests load @tanstack/form-core by name, which
+    exists only after its build."""
+    return [p for p in workspace_dependencies(root, package) if entry_needs_build(p)]
+
+
+# Written in a workspace package after the sandbox built it in place (the local sandbox; the
+# Docker one builds in a fresh copy every run). A source file newer than it means the build is
+# stale: a trial fix or the real fix changed the package after it was built (TanStack/form#523).
+BUILT_MARKER = ".issue-repro-built"
+BUILD_OUTPUTS = ("dist", "build", "lib", "node_modules", "coverage")
+
+
+def stale_builds(root: Path, package: Path) -> list[Path]:
+    """Workspace packages that `package` depends on, built by the sandbox before, whose files
+    changed since; dependencies first."""
+    stale = []
+    for member in workspace_dependencies(root, package):
+        marker = member / BUILT_MARKER
+        if not marker.is_file():
+            continue
+        built = marker.stat().st_mtime
+        if any(
+            path.is_file() and path.stat().st_mtime > built
+            for path in member.rglob("*")
+            if path != marker and not set(path.relative_to(member).parts[:1]) & set(BUILD_OUTPUTS)
+        ):
+            stale.append(member)
+    return stale
 
 
 def workspace_packages(root: Path) -> list[Path]:
@@ -388,9 +419,7 @@ def owning_package(root: Path, target: Path) -> Path:
     return root
 
 
-def test_extension(root: Path) -> str:
-    """The extension the project's own tests use (.test.ts, .spec.js, ...), the most common one
-    first; `.test.ts` for TypeScript projects without tests yet, `.test.js` otherwise."""
+def _extension_counts(root: Path) -> dict[str, int]:
     counts: dict[str, int] = {}
     for path in root.rglob("*"):
         if "node_modules" in path.parts or ".git" in path.parts:
@@ -398,9 +427,28 @@ def test_extension(root: Path) -> str:
         match = EXISTING_TEST.search(path.name)
         if match and path.is_file():
             counts[match.group(0)] = counts.get(match.group(0), 0) + 1
+    return counts
+
+
+def test_extension(root: Path) -> str:
+    """The extension the project's own tests use (.test.ts, .spec.js, ...), the most common one
+    first; `.test.ts` for TypeScript projects without tests yet, `.test.js` otherwise."""
+    counts = _extension_counts(root)
     if counts:
         return max(sorted(counts), key=lambda ext: counts[ext])
     return ".test.ts" if (root / "tsconfig.json").exists() else ".test.js"
+
+
+def component_extension(root: Path) -> str | None:
+    """The extension of the project's component tests (.test.tsx, .spec.jsx), when the most
+    common one has no JSX: React Hook Form's tests are mostly .test.ts, but its component tests
+    are .test.tsx, and 11 of run 12's 39 tests built pages from nested createElement calls."""
+    counts = _extension_counts(root)
+    main = test_extension(root)
+    if main.endswith("x"):
+        return None
+    jsx = {ext: n for ext, n in counts.items() if ext.endswith("x")}
+    return max(sorted(jsx), key=lambda ext: jsx[ext]) if jsx else None
 
 
 def bin_script(
@@ -727,6 +775,12 @@ def setup_note(root: Path, issue_text: str = "") -> str:
         f"issue-repro-<issue number>{test_extension(root)} and put it where the project keeps "
         "its tests, so the runner's configuration picks it up."
     )
+    component = component_extension(root)
+    if component:
+        note += (
+            f" Its tests that render components end in {component}: name such a test "
+            f"issue-repro-<issue number>{component} and write the page in JSX, as they do."
+        )
     notes = config_notes(root)
     command = script_command(root)
     if command:
