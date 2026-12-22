@@ -382,6 +382,12 @@ def test_prepare_and_collect_eval_for_outside_agents(monkeypatch, checkout, tmp_
     assert not (checkout / ".git").exists()  # the history is out of the agents' reach
     case_dir = eval_dir / "o__r-1"
     assert "o/r#1" in (case_dir / "task.md").read_text()
+    assert "<issue_discussion>" not in (case_dir / "task.md").read_text()
+    said = {"comments": [{"author": "m", "role": "MEMBER", "at": "t", "body": "fixed in #9"}]}
+    agent_eval.restore_git(checkout)
+    other = tmp_path / "other"
+    prepare_eval([candidate(3)], other, lambda r, n: checkout, docker, lambda r, n: said)
+    assert "fixed in #9" in (other / "o__r-3" / "task.md").read_text()
     # Preparing again keeps the agents' work.
     assert prepare_eval([candidate(1)], eval_dir, broken, docker)[0] == rows[0]
 

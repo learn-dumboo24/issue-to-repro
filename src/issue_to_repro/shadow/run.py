@@ -222,11 +222,20 @@ def live_slug(candidate: Candidate) -> str:
     return f"{candidate.repo.replace('/', '__')}-{candidate.number}"
 
 
+def _no_discussion(repo: str, number: int) -> dict[str, Any] | None:
+    return None
+
+
 def prepare_eval(
-    candidates: list[Candidate], eval_dir: Path, prepare: PrepareLive, settings: Settings
+    candidates: list[Candidate],
+    eval_dir: Path,
+    prepare: PrepareLive,
+    settings: Settings,
+    read_discussion: Callable[[str, int], dict[str, Any] | None] = _no_discussion,
 ) -> list[dict[str, Any]]:
     """A case directory per open issue, on a checkout of the default branch. Its tests run only
-    in the docker sandbox, which `issue-to-repro tool` enforces for the case."""
+    in the docker sandbox, which `issue-to-repro tool` enforces for the case. The task includes
+    the issue's comments and linked pull requests when `read_discussion` can read them."""
     from ..backtest.agent_eval import hide_git
 
     if settings.sandbox != "docker":
@@ -256,7 +265,8 @@ def prepare_eval(
             hide_git(checkout)
             row["checkout"] = str(checkout)
             row["sandbox"] = "docker"
-            prompt = issue_prompt(ref, candidate.title, candidate.body, checkout)
+            discussion = read_discussion(candidate.repo, candidate.number)
+            prompt = issue_prompt(ref, candidate.title, candidate.body, checkout, discussion)
             (case_dir / "task.md").write_text(prompt, encoding="utf-8")
         (case_dir / "case.json").write_text(json.dumps(row, indent=1), encoding="utf-8")
         rows.append(row)

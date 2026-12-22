@@ -11,6 +11,7 @@ from typing import Any
 HEADINGS = {
     "reproduced": "REPRODUCED",
     "not_reproduced": "NOT REPRODUCED",
+    "already_covered": "ALREADY COVERED",
     "not_a_bug": "NOT A BUG REPORT",
 }
 
@@ -48,6 +49,8 @@ def outcome_for(verified: bool, label: str | None) -> str:
     """The outcome the facts allow. The reporter cannot upgrade it."""
     if verified:
         return "reproduced"
+    if label == "already_covered":
+        return "already_covered"
     return "not_reproduced" if label == "bug" else "not_a_bug"
 
 
@@ -99,7 +102,7 @@ def is_useful(report: dict[str, Any] | None, label: str | None) -> bool:
     names_code = any(CODE_LOCATION.fullmatch(loc.strip()) for loc in report.get("locations", []))
     if not names_code:
         return False
-    if label in ("feature_request", "duplicate", "question"):
+    if label in ("feature_request", "duplicate", "question", "already_covered"):
         return True
     says_missing = any(m in MISSING_TEXT for m in report.get("missing", []))
     return says_missing or bool(report.get("questions"))

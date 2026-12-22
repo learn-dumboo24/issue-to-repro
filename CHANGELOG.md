@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Live runs read the issue's discussion.** `/repro` and shadow runs show the agents the issue's
+  comments (the newest 30) and the pull requests that link to it, with their state and changed
+  files, quoted as untrusted text. When a fix, a test or a maintainer's plan is already there, the
+  triager labels the issue `already_covered` and the report says **ALREADY COVERED** instead of
+  writing a test nobody needs. Backtests still hide the discussion, which would give the fix away.
 - **A rehearsal of `/repro` in CI** (`.github/workflows/rehearse.yml`). It runs /repro's own steps
   (now shared in `.github/actions/reproduce`) on #41 of this repository, luxon#728 and zod#6200
   with canned model replies sent through the real SDK code: the install, the Docker sandbox and

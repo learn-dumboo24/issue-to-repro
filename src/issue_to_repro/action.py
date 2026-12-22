@@ -88,7 +88,12 @@ class ActionResult:
 
 
 def run_issue(
-    request: Request, checkout: Path, settings: Settings, install: Install, run_prompt: RunPrompt
+    request: Request,
+    checkout: Path,
+    settings: Settings,
+    install: Install,
+    run_prompt: RunPrompt,
+    discussion: dict[str, Any] | None = None,
 ) -> ActionResult:
     """Install `checkout`'s environment and run the team on the request's issue."""
     if settings.sandbox != "docker":
@@ -102,7 +107,8 @@ def run_issue(
     ).stdout.strip()
     ref = f"{request.repo}#{request.issue}"
     started = time.monotonic()
-    run = run_prompt(issue_prompt(ref, request.title, request.body, checkout), settings)
+    prompt = issue_prompt(ref, request.title, request.body, checkout, discussion)
+    run = run_prompt(prompt, settings)
     result = final_result(run)
     return ActionResult(
         repo=request.repo,
