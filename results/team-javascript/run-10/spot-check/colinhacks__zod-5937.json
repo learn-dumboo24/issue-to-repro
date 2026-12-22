@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#5937", "verdict": "correct", "reason": "It uses the reporter's exact schema and empty payload through the public safeParse API, and asserts both success and the fallback value [], so a fix that only drops the nonoptional error but omits the key would still fail. It asserts nothing beyond what the issue expects from 4.3.6 behaviour.", "edit": ""}

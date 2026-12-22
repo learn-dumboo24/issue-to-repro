@@ -53,6 +53,7 @@ def test_usefulness():
     nothing_missing = {**REPORT, "missing": ["none"], "questions": []}
     assert not is_useful(nothing_missing, "bug")
     assert is_useful(nothing_missing, "feature_request")
+    assert is_useful(nothing_missing, "question")
 
 
 def test_backtest_report_counts_useful_failures(tmp_path):

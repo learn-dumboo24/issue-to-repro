@@ -53,6 +53,11 @@ All notable changes are listed here. The format follows
   the fix commit added and the issue does not show. A test at 60% or more, or with one run of 100
   tokens, may be recalled rather than worked out from the issue; reports count these apart. Of
   281 confirmed tests so far, only jotai#2168 is flagged (86%, a run of 131).
+- JavaScript backtest 10 on 50 new issues (jotai, zod, luxon, dayjs, valtio): 25 of 29 claimed
+  tests confirmed by the real fix, no near-copies; $0.23 and 2.7 minutes of model time per issue
+  at the median; 17 of 20 sampled tests committable as written, 0 wrong. In all four misses the
+  maintainers' fix settled less than, or differently from, what the reporter asked
+  ([`results/team-javascript/run-10/`](results/team-javascript/run-10/README.md)).
 - JavaScript backtest 9 on 50 new issues (zod, jotai, luxon, valtio): 28 of 29 claimed tests
   confirmed by the real fix, leaving out jotai#2168, whose test nearly copies the maintainers'
   own; $0.26 and 3.2 minutes of model time per issue at the median. A person reviewed 20 of the
@@ -73,6 +78,8 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- A report for a usage question counts as useful when it names the code, like a feature request's:
+  nothing is missing for it to be settled (luxon#649, run 10).
 - **A crash in ordinary documented use is tested by its result.** When the crashing code is use
   the docs or existing tests show working, no fix will throw a clearer error instead, so the test
   also asserts the documented result; a component test asserts what the page shows after the

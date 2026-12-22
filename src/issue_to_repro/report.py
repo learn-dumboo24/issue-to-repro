@@ -91,13 +91,15 @@ def render(
 def is_useful(report: dict[str, Any] | None, label: str | None) -> bool:
     """Bar 4: a non-reproduction names the code involved and, for a possible bug, what is missing.
 
-    A feature request or duplicate only has to name the code."""
+    A feature request, a duplicate or a usage question only has to name the code: nothing is
+    missing for it to be settled (luxon#649 asks how to print a quote and the answer is in the
+    docs)."""
     if not report:
         return False
     names_code = any(CODE_LOCATION.fullmatch(loc.strip()) for loc in report.get("locations", []))
     if not names_code:
         return False
-    if label in ("feature_request", "duplicate"):
+    if label in ("feature_request", "duplicate", "question"):
         return True
     says_missing = any(m in MISSING_TEXT for m in report.get("missing", []))
     return says_missing or bool(report.get("questions"))
