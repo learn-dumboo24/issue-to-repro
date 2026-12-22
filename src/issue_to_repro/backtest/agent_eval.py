@@ -98,7 +98,7 @@ def run_tool(case_dir: str | Path, name: str, args: dict[str, Any]) -> dict[str,
     if "checkout" not in info:
         return {"status": "error", "error": "this case has no checkout (setup failed)"}
     required = info.get("sandbox")
-    if name == "run_reproduction" and required and get_settings().sandbox != required:
+    if name in ("run_reproduction", "try_fix") and required and get_settings().sandbox != required:
         # A live (shadow) case runs a test shaped by an untrusted issue: only in its sandbox.
         return {
             "status": "error",
@@ -116,7 +116,7 @@ def run_tool(case_dir: str | Path, name: str, args: dict[str, Any]) -> dict[str,
     return result
 
 
-TOOL_NAMES = {"find_code", "search_code", "read_file", "run_reproduction"}
+TOOL_NAMES = {"find_code", "search_code", "read_file", "run_reproduction", "try_fix"}
 
 
 def review_prompt(case_dir: str | Path) -> str:

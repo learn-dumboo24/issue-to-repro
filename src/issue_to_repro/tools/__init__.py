@@ -10,7 +10,7 @@ from typing import Any
 
 from .code_search import read_file, search_code
 from .github import fetch_issue
-from .sandbox import run_reproduction
+from .sandbox import run_reproduction, try_fix
 
 
 def _guard(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> dict[str, Any]:
@@ -50,6 +50,11 @@ def run_reproduction_tool(repo_dir: str, test_relpath: str, test_code: str) -> d
     or .ts for vitest and jest) and run it several times. The verdict is "reproduced" only if it
     fails, for a real reason, on every run."""
     return _guard(run_reproduction, repo_dir, test_relpath, test_code)
+
+
+def try_fix_tool(repo_dir: str, test_relpath: str, edits: list[dict[str, str]]) -> dict[str, Any]:
+    """Apply a small fix to the code, run the existing reproduction test with it, then undo it."""
+    return _guard(try_fix, repo_dir, test_relpath, edits)
 
 
 def _schema(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
@@ -130,6 +135,38 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             ["repo_dir", "test_relpath", "test_code"],
         ),
     },
+    "try_fix": {
+        "name": "try_fix",
+        "description": (
+            "Check a candidate test against a fix: apply a small change to the code under test, "
+            "run the existing reproduction test with it in the sandbox, then undo the change. "
+            "passes_with_fix is true when every run passes. A right test passes with a right "
+            "fix; a test that still fails with it, or that also passes with a fix that leaves "
+            "the reported bug in place, does not test the bug. Each edit replaces `old` (which "
+            "must occur exactly once in the file) with `new`; the test file cannot be edited."
+        ),
+        "input_schema": _schema(
+            {
+                "repo_dir": _REPO_DIR,
+                "test_relpath": {
+                    "type": "string",
+                    "description": "The candidate test's path, relative to the checkout",
+                },
+                "edits": {
+                    "type": "array",
+                    "items": _schema(
+                        {
+                            "path": {"type": "string", "description": "Source file to change"},
+                            "old": {"type": "string", "description": "Exact text to replace"},
+                            "new": {"type": "string", "description": "Text to put in its place"},
+                        },
+                        ["path", "old", "new"],
+                    ),
+                },
+            },
+            ["repo_dir", "test_relpath", "edits"],
+        ),
+    },
 }
 
 TOOL_FUNCTIONS: dict[str, Callable[..., dict[str, Any]]] = {
@@ -137,6 +174,7 @@ TOOL_FUNCTIONS: dict[str, Callable[..., dict[str, Any]]] = {
     "search_code": search_code_tool,
     "read_file": read_file_tool,
     "run_reproduction": run_reproduction_tool,
+    "try_fix": try_fix_tool,
 }
 
 

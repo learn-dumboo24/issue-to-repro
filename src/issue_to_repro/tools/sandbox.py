@@ -145,6 +145,59 @@ def rerun_test(repo_dir: str, test_relpath: str) -> dict[str, Any]:
     return _run_repeatedly(root, target)
 
 
+MAX_FIX_EDITS = 5
+MAX_FIX_CHARS = 4_000
+FIX_OFF_LIMITS = ("node_modules", ".git", ".venv")
+
+
+def try_fix(repo_dir: str, test_relpath: str, edits: list[dict[str, str]]) -> dict[str, Any]:
+    """Apply a small candidate fix to the code, run the existing reproduction test with it, then
+    undo the fix. A right reproduction passes with a right fix; one that still fails, or that a
+    wrong fix also makes pass, tests something else. The open bugs run settled both of its
+    finalists this way.
+
+    `edits` is a list of {path, old, new}: `old` must occur exactly once in the file at `path`,
+    and is replaced by `new`. The test file itself cannot be edited."""
+    root = resolve_checkout(repo_dir)
+    target = (root / test_relpath).resolve()
+    pattern, described = test_name_rule(root)
+    if root not in target.parents or not pattern.match(target.name) or not target.is_file():
+        raise ValueError(f"{test_relpath!r} is not an existing {described} in the checkout")
+    if not isinstance(edits, list) or not 1 <= len(edits) <= MAX_FIX_EDITS:
+        raise ValueError(f"give between 1 and {MAX_FIX_EDITS} edits")
+    if sum(len(str(e.get("new", ""))) for e in edits) > MAX_FIX_CHARS:
+        raise ValueError(f"a fix to try is small: at most {MAX_FIX_CHARS} characters of new code")
+    originals: dict[Path, str] = {}
+    try:
+        for edit in edits:
+            path = (root / str(edit.get("path", ""))).resolve()
+            relative = path.relative_to(root) if root in path.parents else None
+            if (
+                relative is None
+                or not path.is_file()
+                or path == target
+                or relative.parts[0] in FIX_OFF_LIMITS
+            ):
+                raise ValueError(f"{edit.get('path')!r} is not a source file of the checkout")
+            text = path.read_text(encoding="utf-8")
+            old, new = str(edit.get("old", "")), str(edit.get("new", ""))
+            if not old or text.count(old) != 1:
+                raise ValueError(f"`old` must occur exactly once in {edit.get('path')}")
+            originals.setdefault(path, text)
+            path.write_text(text.replace(old, new, 1), encoding="utf-8")
+        result = _run_repeatedly(root, target)
+    finally:
+        for path, text in originals.items():
+            path.write_text(text, encoding="utf-8")
+    return {
+        "passes_with_fix": result["verdict"] == str(Verdict.NOT_REPRODUCED),
+        "verdict_with_fix": result["verdict"],
+        "runs": result["runs"],
+        "last_output_tail": result["last_output_tail"],
+        "note": "The fix was undone; the checkout is as it was.",
+    }
+
+
 def _run_repeatedly(root: Path, target: Path) -> dict[str, Any]:
     settings = get_settings()
     outcomes: list[RunOutcome] = []
