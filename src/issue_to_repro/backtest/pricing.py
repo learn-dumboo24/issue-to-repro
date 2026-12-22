@@ -34,6 +34,19 @@ def price_of(model: str) -> Price:
         ) from None
 
 
+CACHE_WRITE_FACTOR = 1.25  # a prompt cache write, per the published prices
+CACHE_READ_FACTOR = 0.1
+
+
+def call_cost_usd(
+    model: str, uncached: int, cache_write: int, cache_read: int, output_tokens: int
+) -> float:
+    """What one call costs, from the token counts the API reports for it."""
+    price = price_of(model)
+    prompt = uncached + cache_write * CACHE_WRITE_FACTOR + cache_read * CACHE_READ_FACTOR
+    return (prompt * price.input_per_mtok + output_tokens * price.output_per_mtok) / 1e6
+
+
 def cost_usd(model: str, prompt_tokens: int, output_tokens: int) -> float:
     price = price_of(model)
     return (prompt_tokens * price.input_per_mtok + output_tokens * price.output_per_mtok) / 1e6

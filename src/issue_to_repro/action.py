@@ -81,10 +81,11 @@ class ActionResult:
     report: str  # the maintainer's Markdown (team.render_report)
     stopped: str | None
     models: str
-    # Model cost of the run, every prompt token priced as uncached input (so at most this); None
-    # if a model had no known price. Seconds from the team's start to its report.
+    # Model cost of the run from the API's token counts; None if a model had no known price.
+    # Seconds from the team's start to its report. Usage per agent (team.USAGE_KEYS).
     cost_usd: float | None = None
     seconds: float | None = None
+    usage: dict[str, dict[str, float]] | None = None
 
 
 def run_issue(
@@ -124,6 +125,7 @@ def run_issue(
         models=settings.models,
         cost_usd=run_cost(run),
         seconds=round(time.monotonic() - started, 1),
+        usage={a: {k: round(v, 6) for k, v in row.items()} for a, row in run.usage.items()},
     )
 
 
@@ -160,10 +162,26 @@ def spend_line(result: dict[str, Any]) -> list[str]:
         return []
     parts = []
     if cost is not None:
-        parts.append(f"model cost ${cost:.2f} at most")
+        parts.append(f"model cost ${cost:.2f}")
     if seconds is not None:
         parts.append(f"{int(seconds // 60)} min {int(seconds % 60):02d} s")
-    return [f"**This run:** {', '.join(parts)}.", ""]
+    lines = [f"**This run:** {', '.join(parts)}.", ""]
+    usage = result.get("usage") or {}
+    if usage:
+        lines += [
+            "<details><summary>Usage per agent</summary>",
+            "",
+            "| Agent | Calls | Input | Cache write | Cache read | Output | Waiting on the API | Cost |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        for agent, row in usage.items():
+            lines.append(
+                f"| {agent} | {int(row['calls'])} | {int(row['input_tokens']):,} | "
+                f"{int(row['cache_write_tokens']):,} | {int(row['cache_read_tokens']):,} | "
+                f"{int(row['output_tokens']):,} | {row['seconds']:.0f} s | ${row['cost_usd']:.3f} |"
+            )
+        lines += ["", "</details>", ""]
+    return lines
 
 
 def comment_text(result: dict[str, Any]) -> str:

@@ -6,11 +6,12 @@ budget of model calls and tokens; when it is spent the run stops and says so.
 """
 
 import json
+import time
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 from . import agents, report
-from .backtest.pricing import cost_usd
+from .backtest.pricing import PRICES, call_cost_usd
 from .backtest.runner import AgentRun, trace_line
 from .config import Settings
 from .observability.tracing import TRACER
@@ -65,6 +66,17 @@ def anthropic_client(settings: Settings, http_client: Any = None) -> ModelClient
         http_client=http_client,
     )
     return _SdkClient(client)
+
+
+USAGE_KEYS = (
+    "calls",
+    "input_tokens",
+    "cache_write_tokens",
+    "cache_read_tokens",
+    "output_tokens",
+    "seconds",
+    "cost_usd",
+)
 
 
 class _SdkClient:
@@ -135,13 +147,14 @@ class Team:
                 "gen_ai.request.model": model,
             },
         ) as span:
+            started = time.monotonic()
             response = self.client.create(**kwargs)
+            seconds = time.monotonic() - started
             usage = response.usage
-            prompt = (
-                (usage.input_tokens or 0)
-                + (getattr(usage, "cache_creation_input_tokens", 0) or 0)
-                + (getattr(usage, "cache_read_input_tokens", 0) or 0)
-            )
+            uncached = usage.input_tokens or 0
+            written = getattr(usage, "cache_creation_input_tokens", 0) or 0
+            read = getattr(usage, "cache_read_input_tokens", 0) or 0
+            prompt = uncached + written + read
             output = usage.output_tokens or 0
             span.set_attribute("gen_ai.usage.input_tokens", prompt)
             span.set_attribute("gen_ai.usage.output_tokens", output)
@@ -149,10 +162,21 @@ class Team:
         run.llm_calls += 1
         run.prompt_tokens += prompt
         run.output_tokens += output
+        # A fallback may answer with another model: price the one that answered.
+        answered = getattr(response, "model", None)
+        priced = answered if isinstance(answered, str) and answered in PRICES else model
         try:
-            run.cost_usd = (run.cost_usd or 0.0) + cost_usd(model, prompt, output)
+            cost = call_cost_usd(priced, uncached, written, read, output)
         except ValueError:
             run.cost_unpriced = True
+            cost = 0.0
+        else:
+            run.cost_usd = (run.cost_usd or 0.0) + cost
+        row = run.usage.setdefault(agent, dict.fromkeys(USAGE_KEYS, 0.0))
+        for key, value in zip(
+            USAGE_KEYS, (1, uncached, written, read, output, seconds, cost), strict=True
+        ):
+            row[key] += value
         if response.stop_reason == "refusal":
             raise StopRun(f"refusal ({agent})")
         return response

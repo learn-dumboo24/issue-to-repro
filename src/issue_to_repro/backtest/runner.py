@@ -44,6 +44,9 @@ class AgentRun:
     gave_up: bool = False  # the reproducer called give_up, withdrawing any earlier test
     triage: dict[str, Any] | None = None  # the triager's structured report
     cost_usd: float | None = None  # from each call's own model and token counts
+    # Per agent: calls, input_tokens (uncached), cache_write_tokens, cache_read_tokens,
+    # output_tokens, seconds (waiting on the API) and cost_usd, as the API reported them.
+    usage: dict[str, dict[str, float]] = field(default_factory=dict)
     cost_unpriced: bool = False  # some call used a model with no known price
     report: dict[str, Any] | None = None  # the reporter's structured report (agents.SUBMIT_REPORT)
 
@@ -371,7 +374,7 @@ def run_backtest(
 
 
 def run_cost(run: AgentRun) -> float | None:
-    """Upper-bound cost of a run (every prompt token priced as uncached input); None if unpriced."""
+    """The cost of a run from the token counts the API reported; None if a model is unpriced."""
     if run.cost_unpriced:
         return None
     return round(run.cost_usd, 6) if run.cost_usd is not None else 0.0
