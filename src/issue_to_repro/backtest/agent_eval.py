@@ -22,7 +22,7 @@ from typing import Any
 from .. import agents, report
 from ..config import Settings, get_settings
 from ..tools import call_tool
-from .checkout import prepare_checkout, setup_error_text
+from .checkout import prepare_checkout, process_output, setup_error_text
 from .dataset import Case
 from .node_env import UnsupportedProject
 from .runner import AgentRun, CaseResult, issue_prompt, run_backtest
@@ -63,9 +63,7 @@ def prepare(
             UnsupportedProject,
         ) as exc:
             # One slow install must not stop the cases after it.
-            stderr = getattr(exc, "stderr", None)
-            detail = stderr if isinstance(stderr, str) and stderr else str(exc)
-            row["setup_error"] = setup_error_text(exc, detail)
+            row["setup_error"] = setup_error_text(exc, process_output(exc))
         else:
             hide_git(checkout)
             row["checkout"] = str(checkout)

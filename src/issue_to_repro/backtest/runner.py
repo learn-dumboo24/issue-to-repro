@@ -173,8 +173,9 @@ def _run_case(
         with TRACER.start_as_current_span("backtest.prepare"):
             checkout = prepare(case)
     except (subprocess.CalledProcessError, OSError) as exc:
-        detail = getattr(exc, "stderr", "") or str(exc)
-        return _failed(case, "setup_error", f"{type(exc).__name__}: {detail}"[:2_000], started)
+        from .checkout import process_output, setup_error_text
+
+        return _failed(case, "setup_error", setup_error_text(exc, process_output(exc)), started)
 
     with TRACER.start_as_current_span("backtest.agents"):
         run = run_agents(case, checkout, settings)

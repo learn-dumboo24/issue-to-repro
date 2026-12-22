@@ -378,6 +378,19 @@ def checkout_python(checkout: str | Path) -> Path | None:
 SETUP_ERROR_CHARS = 2_000
 
 
+def process_output(exc: BaseException) -> str:
+    """What a failed command printed: stderr, then stdout, where yarn writes its reasons
+    (redux-toolkit#3778's install said only "exit status 1" until stdout was kept)."""
+    parts = [str(exc)] if not isinstance(exc, subprocess.CalledProcessError) else []
+    for name in ("stderr", "stdout"):
+        value = getattr(exc, name, None)
+        if isinstance(value, bytes):
+            value = value.decode(errors="replace")
+        if isinstance(value, str) and value.strip():
+            parts.append(value.strip() if name == "stderr" else f"--- stdout ---\n{value.strip()}")
+    return "\n".join(parts) or str(exc)
+
+
 def setup_error_text(exc: BaseException, detail: str) -> str:
     """A setup error for a case's row: the end of the output, where the cause is (the start is
     usually warnings), with the start kept short."""

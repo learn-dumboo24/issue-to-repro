@@ -115,3 +115,23 @@ def test_errors_resolving_a_pull_request_propagate(history):
 
     with pytest.raises(urllib.error.HTTPError):
         build_dataset("o/r", repo, since="2020-01-01", fetch=fetch)
+
+
+def test_skips_an_issue_labelled_as_not_fixed(history):
+    """react-hook-form#12235 was labelled "work as designed": the commit naming it fixed
+    something else, so there is no fix to check a test against."""
+    repo, _, _ = history
+
+    def labelled(r, n):
+        return {**issue(n), "labels": ["status: work as designed"]}
+
+    cases, skipped = build_dataset("o/r", repo, since="2020-01-01", fetch=labelled)
+    assert cases == []
+    assert [s.reason for s in skipped] == ["labelled 'status: work as designed': no fix to check"]
+    for label in ("wontfix", "Not a bug", "invalid", "duplicate", "Working as intended"):
+        cases, _ = build_dataset("o/r", repo, since="2020-01-01",
+                                 fetch=lambda r, n, lb=label: {**issue(n), "labels": [lb]})  # fmt: skip
+        assert cases == [], label
+    cases, _ = build_dataset("o/r", repo, since="2020-01-01",
+                             fetch=lambda r, n: {**issue(n), "labels": ["bug", "regression"]})  # fmt: skip
+    assert len(cases) == 1

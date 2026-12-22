@@ -11,6 +11,7 @@ import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 ISSUE_REF = re.compile(r"\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\s*:?\s+#(\d+)", re.IGNORECASE)
@@ -39,7 +40,9 @@ def find_fix_commits(
     since: str = "2019-01-01",
     resolve_pr: Callable[[int], int | None] | None = None,
 ) -> list[FixCommit]:
-    """Return one fix commit per issue (the earliest), oldest first.
+    """Return one fix per issue, oldest first: the earliest commit that names it, extended to the
+    later commits that name it within FOLLOW_UP_DAYS (react-hook-form#12665 was fixed by a
+    one-line commit and finished five days later in #12675), so the fix check applies the whole fix.
 
     `resolve_pr` maps a pull request number to the one issue it closes, or None; it is asked only
     about commits that close no issue themselves and change both source and test files.
@@ -71,10 +74,41 @@ def find_fix_commits(
             if issues
             else (resolve_pr(int(pr.group(1))) if pr and resolve_pr else None)
         )
-        if issue is None or issue in found:
-            continue  # no linked issue, or a cherry-pick or follow-up: keep the first fix
-        found[issue] = FixCommit(issue, sha, parents, committed_at, subject, source, tests)
+        if issue is None:
+            continue
+        first = found.get(issue)
+        if first is None:
+            found[issue] = FixCommit(issue, sha, parents, committed_at, subject, source, tests)
+        elif not NOT_A_FOLLOW_UP.search(subject) and (
+            _days_between(first.committed_at, committed_at) <= FOLLOW_UP_DAYS
+        ):
+            # A follow-up: the fix now ends here, from the same buggy base, over both commits'
+            # files. A cherry-pick, a revert or a much later change keeps the first fix.
+            found[issue] = FixCommit(
+                issue,
+                sha,
+                first.base_commit,
+                committed_at,
+                first.subject,
+                tuple(dict.fromkeys([*first.source_files, *source])),
+                tuple(dict.fromkeys([*first.test_files, *tests])),
+            )
     return list(found.values())
+
+
+FOLLOW_UP_DAYS = 30
+# Never a follow-up: a backport or cherry-pick repeats the fix, and a revert undoes it (applying
+# react-hook-form#10734's fix and then its revert would leave no fix to check against).
+NOT_A_FOLLOW_UP = re.compile(r"\bback-?port|\bcherry[- ]?pick|^revert\b", re.IGNORECASE)
+
+
+def _days_between(earlier: str, later: str) -> float:
+    try:
+        start = datetime.fromisoformat(earlier)
+        end = datetime.fromisoformat(later)
+    except ValueError:
+        return float("inf")
+    return (end - start).total_seconds() / 86_400
 
 
 def is_test_path(path: str) -> bool:

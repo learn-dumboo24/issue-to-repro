@@ -5,6 +5,7 @@ fix often reveal it, which would leak the answer to the agents.
 """
 
 import json
+import re
 import urllib.error
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
@@ -42,6 +43,14 @@ class Case:
 class Skipped:
     issue_number: int
     reason: str
+
+
+# Labels that say the maintainers did not fix the reported behaviour.
+NOT_A_FIX = re.compile(
+    r"work(?:s|ing)? as (?:designed|intended)|won'?t ?fix|not (?:a )?bug|\binvalid\b|"
+    r"\bduplicate\b|\bby design\b",
+    re.IGNORECASE,
+)
 
 
 def build_dataset(
@@ -86,6 +95,12 @@ def build_dataset(
             continue
         if issue["is_pull_request"]:
             skipped.append(Skipped(fix.issue_number, "reference is a pull request, not an issue"))
+            continue
+        declined = next((lb for lb in issue["labels"] if NOT_A_FIX.search(lb)), None)
+        if declined:
+            # react-hook-form#12235 was labelled "work as designed": the commit naming it fixed
+            # something else, so there is no fix to check a test against.
+            skipped.append(Skipped(fix.issue_number, f"labelled {declined!r}: no fix to check"))
             continue
         cases.append(
             Case(

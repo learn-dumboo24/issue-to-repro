@@ -249,3 +249,17 @@ def test_standalone_python_installs_into_the_configured_dir(monkeypatch):
     found["path"] = "/some/project/.venv/bin/python3"
     with pytest.raises(RuntimeError, match="not a standalone Python"):
         checkout_module.standalone_python("3.12", "/opt/x")
+
+
+def test_a_failed_command_keeps_what_it_printed_on_stdout():
+    """redux-toolkit#3778: yarn wrote the reason on stdout and the row said only "exit status 1"."""
+    import subprocess
+
+    from issue_to_repro.backtest.checkout import process_output
+
+    exc = subprocess.CalledProcessError(1, ["yarn"], output="YN0001: a package failed", stderr="")
+    assert "YN0001" in process_output(exc) and "--- stdout ---" in process_output(exc)
+    exc = subprocess.CalledProcessError(1, ["yarn"], output=b"", stderr=b"boom")
+    assert process_output(exc) == "boom"
+    timeout = subprocess.TimeoutExpired(["yarn"], 5)
+    assert "timed out" in process_output(timeout)
