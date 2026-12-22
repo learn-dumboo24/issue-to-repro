@@ -20,7 +20,7 @@ $0.27 and 4 minutes per issue at the median.** On JavaScript and TypeScript proj
 (vitest and jest), the last nine runs of about 50 new issues each: 229 of 255 claimed tests
 confirmed by the real fix (90%; 97%, 87%, 85%, 78%, 95%, 100%, 97%, 79%, 89%) and 423 of 447
 checkouts ran with no setup. The latest, run 11, is the first with the 5.6 models: 33 of 37 claims
-confirmed (89%) and 33 of 38 bugs with a verified test, and a person found 17 of 20 of its tests
+confirmed (89%) and 33 of 38 bugs with a verified test, and an AI-assisted review found 17 of 20 of its tests
 correct as written, 3 needing a small edit and none wrong. One test that nearly copies the
 maintainers' own is left out of these counts.
 
@@ -29,7 +29,7 @@ models cost **$0.37 and took 2 minutes per issue at the median**, and the real f
 tests they claimed ([details](results/measured/README.md)).
 
 **Not met yet:** 95% of claimed tests correct as written (92% on the fix check over runs 7 to 11,
-and 17 of 20 on the last human review). On 25 open
+and 17 of 20 on the last AI-assisted review; no human review has been done yet). On 25 open
 bugs with no fix yet, the team claimed 20 tests but only 2 were worth offering, mostly because it
 did not read the issues' comments; it does now.
 [Results and what went wrong](results/team-opus/README.md) ·
@@ -238,10 +238,11 @@ approval label.
   particular operating system are out of reach of the sandbox; they end as `setup_error`,
   `invalid` or `not_reproduced`.
 - **Public repositories only.**
-- **The trust number is checked against real fixes, and by people on two samples so far.** A
-  test that the fix makes pass can still assert less than it should. A person reviewed 20
-  confirmed tests from each of JavaScript runs 9, 10 and 11: 18, 16 and 17 correct as written, 2,
-  3 and 3 needing a small edit, 0, 1 and 0 wrong.
+- **The trust number is checked against real fixes, and so far only by AI-assisted reviews.** A
+  test that the fix makes pass can still assert less than it should. AI-assisted reviews (written
+  with Claude) of 20 confirmed tests from each of JavaScript runs 9, 10 and 11 found 18, 16 and 17
+  correct as written, 2, 3 and 3 needing a small edit, 0, 1 and 0 wrong. No person has reviewed the
+  tests by hand yet; 20 from run 12 are waiting for that.
 - **The triage rules were adjusted on the same backtest issues**, so the reach gain from the
   current rules is an upper bound until it holds on new issues.
 - **Contamination:** fixed issues are public, so models may have seen them, maintainers' tests

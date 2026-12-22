@@ -11,8 +11,8 @@ and $0.26 per issue at the median.** Over runs 7 to 9, 77 of 79 (97%, CI 91% to 
 6 to 9, 99 of 106 (93%, CI 87% to 97%); over runs 3 to 9, 175 of 189 (93%, CI 88% to 96%).
 These counts leave out jotai#2168, whose test nearly copies the maintainers' own test and may be
 recalled rather than worked out from the issue ([below](#left-out-jotai2168)); with it, 29 of 30.
-A person reviewed 20 of the confirmed tests: 18 are correct as written, 2 need a small edit and
-0 are wrong ([review](#human-review)).
+An AI-assisted review of 20 of the confirmed tests found 18 correct as written, 2 needing a small
+edit and 0 wrong ([review](#ai-assisted-review)).
 
 Cost and time are medians over all 50 issues.
 
@@ -50,7 +50,7 @@ names `derived1Atom` and `derive2Fn`. Nothing in the issue leads to those, so th
 likely recalled from the model's training data. It is a correct test, but it says nothing about
 whether the team can reproduce a bug it has never seen, so it is left out of the evidence.
 
-A person spotted this in review. `issue-to-repro backtest overlap` now checks every confirmed
+The AI-assisted review spotted this. `issue-to-repro backtest overlap` now checks every confirmed
 test for it: it measures how much of the test repeats, in runs of 12 or more tokens, code that
 the fix commit added to the maintainers' tests and that the issue does not show. jotai#2168
 scores 0.86 of its tokens and one unbroken run of 131. Of the other 280 confirmed tests from all
@@ -91,11 +91,13 @@ way they rewrote their own tests.
 Each of these, and each issue triaged as a feature request, has a report naming the code
 involved, what was tried and what a maintainer would need to settle it. All 20 were rated useful.
 
-## Human review
+## AI-assisted review
 
-A person reviewed the same random 20 confirmed tests that the spot check below judged, against the bug report, the maintainers'
+This review was written with AI assistance (Claude), not by a person checking each test by hand. No human review has been done yet.
+
+The review covered the same random 20 confirmed tests that the spot check below judged, against the bug report, the maintainers'
 fix and the maintainers' own tests. **18 are correct as written, 2 need a small edit, and 0 are
-wrong.** All 20 test the reported bug. For the two edits they ran the test on the code before the
+wrong.** All 20 test the reported bug. For the two edits the review ran the test on the code before the
 fix, with the real fix, and with a deliberately wrong fix:
 
 - **zod#1001:** the test still passed when zod was broken to accept every input. Asserting
@@ -107,10 +109,10 @@ fix, with the real fix, and with a deliberately wrong fix:
   it was; a later rule for crashes in ordinary documented use now writes this assertion, and the
   rerun test fails on a fix that only renames the error.
 
-They also noted three tests that read stricter than the issue but are right: luxon#724 accepts
+It also noted three tests that read stricter than the issue but are right: luxon#724 accepts
 any whole minute because the reporter shows 50 but asks for rounding, which could give 51;
 luxon#848 checks for a day after the 29th because the real fix gives March 30, not the reporter's
-guess of March 31; and valtio#349 limits calls so an infinite loop fails cleanly. Their one concern
+guess of March 31; and valtio#349 limits calls so an infinite loop fails cleanly. Its one concern
 was jotai#2168, [left out above](#left-out-jotai2168).
 
 ## Spot check
@@ -124,7 +126,7 @@ as written, 2 needed a minor edit, and 0 were wrong** (run 8: 16, 4 and 0).
   the code wrongly succeeded or threw a different error. A maintainer would assert the outcome:
   the rendered value for jotai#297, a `ZodError` for zod#1001.
 
-The verdicts are in [`spot-check/`](spot-check/). The model's review matched the human review
+The verdicts are in [`spot-check/`](spot-check/). The spot check matched the AI-assisted review
 on all 20: the same 18 correct and the same two needing an edit. It saw that jotai#2168 is
 "essentially identical to the maintainers' own regression test" but took that as a sign of
 quality, not of a test that may be recalled.

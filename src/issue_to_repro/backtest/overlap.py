@@ -20,7 +20,7 @@ ISSUE_RUN = 6  # tokens shared with the issue text count as taken from the issue
 NEAR_COPY_SHARE = 0.6  # of the test's tokens
 NEAR_COPY_RUN = 100  # tokens in one unbroken copied run
 # Calibrated on 281 confirmed tests (211 JavaScript from runs 2 to 9, 70 Python): only jotai#2168,
-# which a person found matches the maintainers' test almost word for word, reaches either limit
+# which run 9's AI-assisted review found matches the maintainers' test almost word for word, reaches either limit
 # (0.86 and 131). The next highest are 0.52 (zod#6397) and 60 (jotai#114, a repository idiom).
 
 

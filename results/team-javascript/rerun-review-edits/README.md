@@ -1,6 +1,6 @@
-# Rerunning the cases the human reviews edited
+# Rerunning the cases the AI-assisted reviews edited
 
-**Of the human reviews' edits in runs 9 to 11, one kind is still open: a test that passes on two
+**Of the AI-assisted reviews' edits in runs 9 to 11, one kind is still open: a test that passes on two
 outcomes when the issue allows two fixes. A stricter rule did not fix it, so the tool flags such
 tests and names the line to tighten instead. The React 17 run now stops the other kind from
 coming back: on a fresh run, jotai#1668 gave up instead of claiming a test that only React 18
@@ -44,7 +44,9 @@ one outcome, so the reviewer fills `tighten` and the report shows **Once you cho
 the line to change. Among every saved JavaScript test from runs 1 to 11, that note marks exactly
 these two.
 
-## What would need a new human review
+## What would need a human review
+
+No human review has been done yet; the reviews of runs 9 to 11 were AI-assisted.
 
 - Whether a test flagged for `tighten`, shown with the line to change, counts as correct as
   written. Under the current bar it does not, which caps "correct as written" below 100% on issues
