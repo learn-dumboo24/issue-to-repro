@@ -14,11 +14,13 @@ well Sonnet 5.6 triages.
 A test counts as **verified** only when it fails on the code before the fix and passes once the
 maintainers' real fix is applied.
 
-**34 of 37 claimed tests are confirmed by the real fix (92%, 95% CI 79% to 97%), and 34 of 38 bugs
-end with a verified test (89%). Cost and time are over the bar: $0.68 and 6.0 minutes per issue at
-the median, or $0.57 and 5.6 minutes for the shipped mix.** Over runs 7 to 11, 134 of 145 (92%, CI
-87% to 96%); over runs 3 to 11, 230 of 255 (90%, CI 86% to 93%). No confirmed test nearly copies
-the maintainers' own.
+**33 of 37 claimed tests are confirmed by the real fix (89%, 95% CI 75% to 96%), and 33 of 38 bugs
+end with a verified test (87%). Cost and time are over the bar: $0.68 and 6.0 minutes per issue at
+the median, or $0.57 and 5.6 minutes for the shipped mix.** The run first scored 34; a human review
+then found one test that fails with the real fix on React 17, which jotai's CI also lists
+([below](#human-review)). Of 20 tests reviewed, 17 are correct as written, 3 need a small edit and
+none is wrong. Over runs 7 to 11, 133 of 145 (92%, CI 86% to 95%); over runs 3 to 11, 229 of 255
+(90%, CI 85% to 93%). No confirmed test nearly copies the maintainers' own.
 
 | | Run 9 | Run 10 | Run 11 |
 |---|---|---|---|
@@ -28,14 +30,15 @@ the maintainers' own.
 | Installed and ran a test with no config | 50 | 49 | 48 |
 | Triaged as a bug | 36 | 37 | 38 |
 | Tests claimed | 29 | 29 | 37 |
-| Confirmed by the real fix | 28 of 29 (97%) | 23 of 29 (79%) | 34 of 37 (92%) |
+| Confirmed by the real fix | 28 of 29 (97%) | 23 of 29 (79%) | 33 of 37 (89%) |
 | Near-copies of the maintainers' test | 1 (left out) | 0 | 0 |
-| Bugs ending with a verified test | 28 of 36 (78%) | 23 of 37 (62%) | 34 of 38 (89%) |
+| Bugs ending with a verified test | 28 of 36 (78%) | 23 of 37 (62%) | 33 of 38 (87%) |
+| Correct as written, human review of 20 | 18 | 16 | 17 |
 | Reports useful when no test was claimed (bar 4) | 20 of 20 | 20 of 20 | 10 of 11 |
 
 | Repository | Issues | Installed | Bugs | Claimed | Confirmed |
 |---|---|---|---|---|---|
-| pmndrs/jotai | 33 | 33 | 28 | 27 | 25 |
+| pmndrs/jotai | 33 | 33 | 28 | 27 | 24 |
 | colinhacks/zod | 16 | 14 | 9 | 9 | 9 |
 | iamkun/dayjs | 1 | 1 | 1 | 1 | 0 |
 
@@ -46,9 +49,10 @@ use nub, a package manager the tool does not support.
 Rows for every case are in this folder, with `copied_share` and `near_copy` on each confirmed test;
 checkout paths are replaced with `<checkout>`.
 
-## The three misses
+## The four misses
 
-Each test fails on the code before the fix, as it should, and still fails with the real fix.
+The first three fail on the code before the fix, as they should, and still fail with the real fix.
+The fourth is jotai#1668, found by the [human review](#human-review).
 
 - **dayjs#831:** the reporter proposes a corrected Czech locale file, with `o %s` for the future.
   The maintainers wrote `za %s`. Four of the file's five tests pass with the fix; the one for the
@@ -75,8 +79,9 @@ The 10 issues triaged as not a bug are nine feature requests and one question.
 ## Recheck and near-copies
 
 All 37 claimed tests ran a second time after scoring, before and after the real fix, with the
-project's own command, config and time zone. **All 34 confirmed tests hold and the three misses
-still miss** ([`recheck.jsonl`](recheck.jsonl)).
+project's own command, config and time zone. **The 34 tests confirmed at that point
+held and the three misses still missed** ([`recheck.jsonl`](recheck.jsonl)). This ran on the React
+version each commit installs, so it could not catch jotai#1668.
 
 One test needed care. zod#1246 is a type error that ts-jest reports. Rerun after the fix check, it
 passed on the code before the fix, because the runner keeps one jest cache and ts-jest does not
@@ -108,19 +113,67 @@ would take the same steps, which this run did not test. Rows are in
 [`cost-estimate.jsonl`](cost-estimate.jsonl) and
 [`cost-estimate-shipped-mix.jsonl`](cost-estimate-shipped-mix.jsonl).
 
+## Human review
+
+The same 20 confirmed tests that the model's spot check judged were reviewed by hand, each run on
+the code before the fix and with the real fix. **17 are correct as written (85%), 3 need a small
+edit and none is wrong.** That is still under the 95% bar. The three findings and their edits were
+run again for this write-up, and all hold: each edited test fails before the fix and passes with it.
+
+- **Small edit, and no longer counted: jotai#1668.** The test waits for `value: 2`, which needs the
+  mount effect to run twice. Strict mode does that only from React 18; on React 17 the page shows
+  `value: 1`, and the test fails even with the real fix. The edit is
+  `await findByText(/value: [12]/)`, since the bug is that no value ever appears. It passes with
+  the fix on React 17 and 18.
+- **Small edit: zod#2734.** The test passes if symbol keys work or if they are refused with an
+  error, which are opposite behaviours. The edit parses `{ foo: "foo", [bar]: "bar" }` and expects
+  the same object back with `toEqual`.
+- **Small edit: jotai#1347.** The test accepts an error that is thrown or only logged. The issue
+  allows both, but the maintainers chose to throw. The edit is
+  `expect(() => atomWithStorage('prefs', { x: 1 }, throwingStorage)).toThrow('Cannot load prefs')`,
+  with no component.
+
+jotai#74 is correct with one remark: its issue only links to a sandbox, so the scenario is
+inferred, but the failure is an atom initialization error like the one in the title.
+
+**Why jotai#1668 does not count.** It passes under jotai's own test command, which uses React 18,
+and the issue is about React 18. But jotai supports React 16.8 and up and lists 17.0.0 in its CI
+matrix, and a regression test that fails there with the bug fixed can't be committed. The
+[earlier recheck](../recheck-test-env/README.md) dropped dayjs#926 for the same reason: it held in
+only some of the time zones the project tests. One caution: at this commit the CI job has a step
+that removes `tests/react`, where this test sits, and its condition is written so that it looks
+always true. The step was removed two months later, in jotai's #1671.
+
+**No other confirmed test here depends on React 18 this way.** All ten confirmed on a React 18
+checkout were run on React 17.0.0 with Testing Library 12.1.4, as jotai's CI does, and the other
+nine pass with the real fix: #911, #1180, #1213, #1330, #1347, #1445, #1658, #2084 and #2314. For
+#1213 and #1445 the bug itself shows only on React 18, so on React 17 those two pass before the fix
+as well. React 16 was not tried. Neither were the five React 18 jotai tests confirmed in earlier
+runs (#1235, #1359, #1956, #2014 and #2168). Rows are in
+[`review-rerun.jsonl`](review-rerun.jsonl).
+
 ## Spot check (model)
 
-A separate agent judged 20 of the confirmed tests, picked at random, as a maintainer would: 19
-correct as written, 1 minor edit (zod#2734, whose test also accepts a refusal of symbol keys and
-wraps the call in a try/catch) and 0 wrong. In run 10 the model's check was more lenient than the
-human review, so this is not evidence for the "correct as written" bar. A human review of the same
-20 is still to do. The verdicts are in [`spot-check/`](spot-check/).
+A separate agent judged the same 20 as a maintainer would:
+
+| Verdict | Human review | Model |
+|---|---|---|
+| Correct as written | 17 | 19 |
+| Small edit | 3 (jotai#1668, zod#2734, jotai#1347) | 1 (zod#2734) |
+| Wrong | 0 | 0 |
+
+They agree on 18 of 20. The model found the zod#2734 edit and missed both jotai ones, so, as in
+run 10, it is more lenient than the human review. The verdicts are in [`spot-check/`](spot-check/).
 
 ## What to do next
 
-1. Start jest with the Node flags the project's `test` script uses (jotai#1812).
-2. Give the check with the fix its own jest cache (zod#1246).
-3. Show each reviewer what earlier reviewers asked for (jotai#568).
-4. Cut the triager's and reproducer's reading, which is what puts cost and time over the bar.
+1. Start jest with the Node flags the project's `test` script uses (jotai#1812; done, #51).
+2. Give the check with the fix its own jest cache (zod#1246; done, #51).
+3. Show each reviewer what earlier reviewers asked for (jotai#568; done, #51).
+4. When a project's CI tests several framework versions, also run the test on the oldest one that
+   can run it (jotai#1668).
+5. When an issue allows two fixes, tell the maintainer which line to tighten once they choose
+   (zod#2734, jotai#1347).
+6. Cut the triager's and reproducer's reading, which is what puts cost and time over the bar.
 
 26 unseen JavaScript issues are left, all from jotai, so a run 12 needs new repositories.

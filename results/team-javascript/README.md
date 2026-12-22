@@ -8,7 +8,7 @@ once the maintainers' real fix is applied.
 
 > **Later runs:** after the fixes this run led to, the team ran on 497 more issues it had not seen.
 > On run 3, 31 of 32 claimed tests are confirmed by the real fix (97%); on run 4, 27 of 31 (87%);
-> on run 5, 17 of 20 (85%); on run 6, 21 of 27 (78%); on run 7, 21 of 22 (95%); on run 8, with five new repositories, 28 of 28 (100%); on run 9, 28 of 29 (97%), leaving out one test that nearly copies the maintainers' own; on run 10, 23 of 29 (79%), after a human review and a [recheck](recheck-test-env/README.md) that runs each test the way the project runs it; on run 11, with every agent on Opus 5.6 and that test runner from the start, 34 of 37 (92%). See
+> on run 5, 17 of 20 (85%); on run 6, 21 of 27 (78%); on run 7, 21 of 22 (95%); on run 8, with five new repositories, 28 of 28 (100%); on run 9, 28 of 29 (97%), leaving out one test that nearly copies the maintainers' own; on run 10, 23 of 29 (79%), after a human review and a [recheck](recheck-test-env/README.md) that runs each test the way the project runs it; on run 11, with every agent on Opus 5.6 and that test runner from the start, 33 of 37 (89%), after a human review found a test that fails on React 17. See
 > [runs 2 and 3](run-3/README.md), [run 4](run-4/README.md), [run 5](run-5/README.md),
 > [run 6](run-6/README.md), [run 7](run-7/README.md), [run 8](run-8/README.md), [run 9](run-9/README.md), [run 10](run-10/README.md) and [run 11](run-11/README.md).
 
