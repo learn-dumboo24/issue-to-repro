@@ -252,6 +252,8 @@ def test_reviewer_rejection_sends_the_fix_back(workspace, settings):
     assert len(first_review) == 1 and GOOD_TEST.splitlines()[-1] in first_review[0]["content"]
     assert "Earlier rounds" not in first_review[0]["content"]
     # The second reviewer sees what the first asked for (jotai#568).
+    tools = [tool["name"] for tool in script.calls("reviewer")[0]["tools"]]
+    assert "try_fix" in tools and "read_file" in tools
     second = script.calls("reviewer")[1]["messages"][0]["content"]
     assert "Round 1: asserts a guess" in second and "Fix asked for: use 2 and 3" in second
 

@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # reproducer's per round and the reviewer's per review.
     triager_max_tool_calls: int = 8
     reproducer_max_tool_calls: int = 12
-    reviewer_max_tool_calls: int = 4
+    reviewer_max_tool_calls: int = 6  # read_file and try_fix
     # Where reproduction tests run. "docker": a container with no network, a non-root user,
     # read-only mounts and resource limits (see tools/isolation.py). "local": this machine.
     sandbox: Literal["local", "docker"] = "local"

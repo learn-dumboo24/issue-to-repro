@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The reviewer can try a fix.** `try_fix` applies a small change to the code, runs the candidate
+  test with it in the sandbox and undoes the change. A test that still fails with a right fix, or
+  passes with one that leaves the bug in place, is rejected. In the open bugs run, trying a small
+  fix is what proved both tests worth offering.
 - **Exact cost and usage per agent.** Each call's cost now comes from the token counts the API
   reports, with cache writes at 1.25x and cache reads at 0.1x the input price, and a fallback
   priced as the model that answered. Runs record calls, tokens, time waiting on the API and cost

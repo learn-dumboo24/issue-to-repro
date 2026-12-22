@@ -10,6 +10,7 @@ from issue_to_repro.tools.sandbox import (
     combine,
     project_addopts,
     run_reproduction,
+    try_fix,
     unrecognized_arguments,
 )
 
@@ -170,3 +171,46 @@ def test_addopts_without_coverage(tmp_path):
     assert addopts_without_coverage(tmp_path) == "-ra"
     (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --cov 'unclosed\n")
     assert addopts_without_coverage(tmp_path) is None
+
+
+def test_try_fix_runs_the_test_with_a_fix_and_undoes_it(workspace):
+    from issue_to_repro.tools import call_tool
+
+    source = workspace / "demo" / "__init__.py"
+    before = source.read_text()
+    assert run_reproduction(str(workspace), "test_issue_repro_8.py", FAILING)["verdict"] == (
+        "reproduced"
+    )
+    right = [{"path": "demo/__init__.py", "old": "return a - b", "new": "return a + b"}]
+    result = try_fix(str(workspace), "test_issue_repro_8.py", right)
+    assert result["passes_with_fix"] is True and result["verdict_with_fix"] == "not_reproduced"
+    assert source.read_text() == before  # undone
+    wrong = [{"path": "demo/__init__.py", "old": "return a - b", "new": "return a - b  # no-op"}]
+    assert try_fix(str(workspace), "test_issue_repro_8.py", wrong)["passes_with_fix"] is False
+    assert source.read_text() == before
+    for bad, error in [
+        ([], "between 1 and"),
+        ([{"path": "demo/__init__.py", "old": "nowhere", "new": "x"}], "exactly once"),
+        ([{"path": "../outside.py", "old": "a", "new": "b"}], "not a source file"),
+        ([{"path": "test_issue_repro_8.py", "old": "add", "new": "x"}], "not a source file"),
+        ([{"path": "demo/__init__.py", "old": "return a - b", "new": "x" * 5_000}], "small"),
+    ]:
+        with pytest.raises(ValueError, match=error):
+            try_fix(str(workspace), "test_issue_repro_8.py", bad)
+    with pytest.raises(ValueError, match="not an existing"):
+        try_fix(str(workspace), "test_issue_repro_99.py", right)
+    (workspace / "node_modules" / "x").mkdir(parents=True)
+    (workspace / "node_modules" / "x" / "i.py").write_text("v = 1\n")
+    vendored = [{"path": "node_modules/x/i.py", "old": "v = 1", "new": "v = 2"}]
+    with pytest.raises(ValueError, match="not a source file"):
+        try_fix(str(workspace), "test_issue_repro_8.py", vendored)
+    # A failed edit midway undoes the ones before it.
+    two = [*right, {"path": "demo/__init__.py", "old": "nowhere", "new": "x"}]
+    with pytest.raises(ValueError):
+        try_fix(str(workspace), "test_issue_repro_8.py", two)
+    assert source.read_text() == before
+    wrapped = call_tool(
+        "try_fix",
+        {"repo_dir": str(workspace), "test_relpath": "test_issue_repro_8.py", "edits": right},
+    )
+    assert wrapped["status"] == "ok" and wrapped["result"]["passes_with_fix"] is True

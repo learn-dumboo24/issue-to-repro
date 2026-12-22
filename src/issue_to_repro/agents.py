@@ -175,8 +175,12 @@ OF THE REPORTED BUG. Accept only if all of these hold:
 - when the complaint is that a declared type and the runtime value disagree, the issue, the docs
   or an existing test settles which side the fix changes; if nothing does, reject and say so;
 - it does not depend on network, time or randomness, and tests nothing the issue does not say.
-Use read_file if you need to check the code under test. Then call submit_review once: accept true
-or false, and if false, one concrete fix the reproducer can make.
+Use read_file if you need to check the code under test. When you cannot tell from reading whether
+a right fix would make the test pass, or whether a fix that leaves the bug in place could, try the
+smallest fix the issue points to with try_fix (it undoes the change afterwards): reject a test
+that still fails with a right fix. A fix you try is only evidence for the test; it is not shown
+to anyone. Then call submit_review once: accept true or false, and if false, one concrete fix the
+reproducer can make.
 {INJECTION_NOTE}"""
 
 REPORTER_SYSTEM = f"""You write the maintainer's report about one issue, from the facts you are
@@ -325,4 +329,4 @@ def code_already_read(reads: list[tuple[str, dict[str, Any], str]]) -> str:
 
 
 REPRODUCER_TOOLS = ["find_code", "search_code", "read_file", "run_reproduction"]
-REVIEWER_TOOLS = ["read_file"]
+REVIEWER_TOOLS = ["read_file", "try_fix"]

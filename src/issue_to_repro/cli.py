@@ -81,7 +81,9 @@ def build_parser() -> argparse.ArgumentParser:
     report.add_argument("--out", help="Write Markdown here instead of printing it")
 
     tool = commands.add_parser("tool", help="Run one agent tool for a prepared case directory")
-    tool.add_argument("name", choices=["find_code", "search_code", "read_file", "run_reproduction"])
+    tool.add_argument(
+        "name", choices=["find_code", "search_code", "read_file", "run_reproduction", "try_fix"]
+    )
     tool.add_argument("--case-dir", required=True, help="From `backtest prepare`")
     tool.add_argument("--args", default="{}", help="Tool arguments as JSON (repo_dir is filled in)")
     tool.add_argument("--test-file", help="run_reproduction: read test_code from this file")
