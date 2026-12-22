@@ -1,0 +1,91 @@
+name: Measure cost and time
+
+# Runs the shipped team on fixed issues it has not seen and reports, per issue and per agent, the
+# cost and time the API reported and whether the maintainers' real fix confirms each test. It
+# posts nothing. Without max_usd it only plans (picks the issues), at no cost; with it, the run
+# stops before any issue that could take the total past that limit.
+on:
+  workflow_dispatch:
+    inputs:
+      jotai_issues:
+        description: "Unseen issues from datasets/jotai.jsonl, comma-separated"
+        default: ""
+      trials:
+        description: "owner/name:count for the newest fixed issues of other repositories, comma-separated"
+        default: ""
+      max_usd:
+        description: "Spending limit for the whole run in US dollars (empty: plan only)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: .issue-to-repro
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Install issue-to-repro
+        run: uv sync --frozen --project .issue-to-repro
+      - name: Pull the sandbox image
+        run: docker pull -q mirror.gcr.io/library/debian:bookworm-slim
+      - name: Plan and run
+        env:
+          SANDBOX: docker
+          WORKSPACE_ROOT: workspace
+          PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
+          NODE_INSTALL_DIR: ${{ runner.temp }}/node
+          PYTHONDONTWRITEBYTECODE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          JOTAI: ${{ inputs.jotai_issues }}
+          TRIALS: ${{ inputs.trials }}
+          MAX_USD: ${{ inputs.max_usd }}
+        run: |
+          set -euo pipefail
+          tool() { uv run --frozen --project .issue-to-repro issue-to-repro "$@"; }
+          mkdir -p out src
+          left() {  # what is left of the limit after the rows written so far
+            python3 -c "import json,glob,sys; s=sum((json.loads(l).get('cost_usd') or 0) for f in glob.glob('out/*.jsonl') for l in open(f) if l.strip()); print(f'{max(0.0, float(sys.argv[1]) - s):.2f}')" "$MAX_USD"
+          }
+          if [ -n "$JOTAI" ]; then
+            git clone -q https://github.com/pmndrs/jotai src/jotai
+            if [ -n "$MAX_USD" ]; then
+              BACKTEST_MAX_USD=$(left) tool backtest run --dataset .issue-to-repro/datasets/jotai.jsonl \
+                --source src/jotai --out out/jotai.jsonl --issues "$JOTAI" || echo "jotai run stopped"
+            fi
+          fi
+          IFS=',' read -ra trials <<< "$TRIALS"
+          for item in "${trials[@]}"; do
+            [ -z "$item" ] && continue
+            repo=${item%%:*}; count=${item##*:}; name=${repo//\//__}
+            git clone -q "https://github.com/$repo" "src/$name"
+            tool trial plan --repo "$repo" --checkout "src/$name" --out-dir "plan/$name" \
+              --issues "$count" --summary "plan/$name.md" || { echo "no plan for $repo"; continue; }
+            cat "plan/$name.md" >> "$GITHUB_STEP_SUMMARY"
+            if [ -n "$MAX_USD" ]; then
+              limit=$(left)
+              tool trial run --plan-dir "plan/$name" --source "src/$name" --max-usd "$limit" \
+                --summary "plan/$name-result.md" || echo "trial on $repo stopped"
+              cp "plan/$name/results.jsonl" "out/$name.jsonl" 2>/dev/null || true
+            fi
+          done
+          if ls out/*.jsonl >/dev/null 2>&1; then
+            tool backtest usage --results out/*.jsonl | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "--- rows ---"
+            cat out/*.jsonl
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: measure
+          path: |
+            out/
+            plan/
+          if-no-files-found: ignore
+          retention-days: 30

@@ -318,6 +318,7 @@ class Team:
                     return outcome
                 self.run.accepted = bool(review["accept"])
                 if self.run.accepted:
+                    self.run.tighten = str(review.get("tighten") or "")
                     return outcome
                 self.rejected.append({"test_code": last["result"].get("test_code", ""), **review})
                 feedback = (
@@ -418,6 +419,7 @@ def render_report(run: AgentRun, result: dict[str, Any]) -> str:
         label=label,
         test_path=result.get("test_path"),
         test_code=result.get("test_code"),
+        tighten=run.tighten if result["verified"] else "",
     )
 
 

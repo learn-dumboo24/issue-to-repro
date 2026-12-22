@@ -86,3 +86,15 @@ def test_wilson_interval_shows_how_little_a_small_sample_proves():
     assert interval_text((0.7012, 1.0)) == "95% CI 70%–100%"
     with pytest.raises(ValueError):
         wilson_interval(3, 2)
+
+
+def test_an_either_or_test_tells_the_maintainer_what_to_tighten():
+    from issue_to_repro import report as r
+
+    base = {"headline": "h", "locations": ["a.py:1"]}
+    text = r.render(base, verified=True, label="bug", test_path="test_issue_repro_1.py",
+                    test_code="def test(): pass", tighten="Once you pick throwing, assert the error.")  # fmt: skip
+    assert "**Once you choose a fix:** Once you pick throwing, assert the error." in text
+    plain = r.render(base, verified=True, label="bug", test_path="test_issue_repro_1.py",
+                     test_code="def test(): pass")  # fmt: skip
+    assert "Once you choose" not in plain
