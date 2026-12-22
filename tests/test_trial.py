@@ -20,12 +20,12 @@ def settings(**extra) -> Settings:
 def test_the_plan_states_the_cost_and_spends_nothing(backtest_setup, tmp_path):
     cases, _, _ = two_cases(backtest_setup)
     plan = trial.make_plan("o/proj", cases, settings())
-    # Worst case per issue: 100k at $2/M + 16k at $10/M = $0.36; two issues at the median $0.80.
+    # Worst case per issue: 100k at $2/M + 16k at $10/M = $0.36; two issues at the median $1.14.
     assert plan.issues == [12, 13] and plan.count == 2
-    assert plan.expected_usd == 0.80 and plan.worst_case_per_issue_usd == 0.36
-    assert plan.limit_for_all_usd == 0.80  # never below the expected spend
+    assert plan.expected_usd == 1.14 and plan.worst_case_per_issue_usd == 0.36
+    assert plan.limit_for_all_usd == 1.14  # never below the expected spend
     text = trial.plan_markdown(plan)
-    assert "#12, #13" in text and "about $0.80" in text and "Nothing has been spent" in text
+    assert "#12, #13" in text and "about $1.14" in text and "Nothing has been spent" in text
     assert "`max_usd`" in text
 
     trial.write_plan(plan, cases, tmp_path / "trial")

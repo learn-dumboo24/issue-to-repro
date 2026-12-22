@@ -109,6 +109,9 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- README and the product bars bring in JavaScript run 11 and the open bugs run, and say plainly
+  which bars are not met: trust as written (95%) and cost and time for the shipped models. The
+  trial's cost per issue is now $0.57, run 11's estimate.
 - **Model calls stream.** With thinking and `max_tokens` at 32,000, the Anthropic SDK refuses a
   non-streaming call that could run past ten minutes; the first live `/repro` run stopped there
   before sending anything. Each call now streams and returns the final message.
