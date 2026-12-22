@@ -15,6 +15,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..backtest.checkout import setup_error_text
+from ..backtest.node_env import UnsupportedProject
 from ..backtest.runner import MAX_REPORT_CHARS, MAX_TRACE_STEPS, AgentRun, issue_prompt
 from ..config import Settings
 from ..report import code_language
@@ -78,7 +80,12 @@ def run_candidate(
             capture_output=True,
             text=True,
         ).stdout.strip()
-    except (subprocess.CalledProcessError, OSError) as exc:
+    except (
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+        OSError,
+        UnsupportedProject,
+    ) as exc:
         detail = getattr(exc, "stderr", "") or str(exc)
         return ShadowResult(
             **common,
@@ -94,7 +101,7 @@ def run_candidate(
             latency_s=round(time.monotonic() - started, 1),
             stopped=None,
             report="",
-            error=f"{type(exc).__name__}: {detail}"[:2_000],
+            error=setup_error_text(exc, detail),
         )
     ref = f"{candidate.repo}#{candidate.number}"
     run = run_prompt(issue_prompt(ref, candidate.title, candidate.body, checkout), settings)
@@ -258,9 +265,15 @@ def prepare_eval(
                 capture_output=True,
                 text=True,
             ).stdout.strip()
-        except (subprocess.CalledProcessError, OSError) as exc:
+        except (
+            subprocess.CalledProcessError,
+            subprocess.TimeoutExpired,
+            OSError,
+            UnsupportedProject,
+        ) as exc:
+            # One project that cannot be set up must not stop the rest of the batch.
             detail = getattr(exc, "stderr", "") or str(exc)
-            row["setup_error"] = f"{type(exc).__name__}: {detail}"[:2_000]
+            row["setup_error"] = setup_error_text(exc, detail)
         else:
             hide_git(checkout)
             row["checkout"] = str(checkout)

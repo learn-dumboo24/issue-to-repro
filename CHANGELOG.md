@@ -275,6 +275,15 @@ All notable changes are listed here. The format follows
 - Ruff no longer formats `results/`: code blocks in run outputs must stay as produced.
 
 ### Fixed
+- Setup failures from the open bugs run:
+  - a pnpm lockfile 9.0 with no pin is tried with pnpm 9, then 10, then 11 (Preact Signals needs
+    11), and a lockfile no pnpm takes frozen gets an install that may update it;
+  - a `packageManager` pin for another tool no longer stops pnpm (zod's main pins nub), and
+    workspaces listed only in package.json get a `pnpm-workspace.yaml`;
+  - a test that cannot find a module builds the unbuilt workspace packages it depends on first,
+    in dependency order (TanStack Form's React tests load form-core by name);
+  - one project that cannot be set up no longer stops a shadow batch, parallel prepares no longer
+    race on the Node download, and setup errors keep the end of the output, where the cause is.
 - jest starts with the Node flags the project's `test` script uses, such as
   `--experimental-vm-modules`, also from `yarn node ... $(yarn bin jest)` and `NODE_OPTIONS`
   (jotai#1812 could not load). jest runs with `--no-cache`, so a run after the fix never reuses

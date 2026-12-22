@@ -22,6 +22,7 @@ from typing import Any
 from ..config import get_settings
 from ..tools.isolation import BUILD_MARKER, NODE_MARKER
 from ..tools.node import (
+    entry_needs_build,
     framework,
     framework_entry,
     package_json,
@@ -177,7 +178,12 @@ def standalone_node(version: str, install_dir: str | None = None) -> Path:
         )
         with tarfile.open(archive) as tar:
             tar.extractall(tmp, filter="tar")
-        shutil.move(str(Path(tmp) / name), str(root / name))
+        try:
+            shutil.move(str(Path(tmp) / name), str(root / name))
+        except shutil.Error:
+            # Another prepare running at the same time put the same release there first.
+            if not binary.is_file():
+                raise
     return binary
 
 
@@ -253,6 +259,60 @@ def install_command(
     return ["npm", "install", *flags, *([f"--before={before}"] if before else [])], env
 
 
+# pnpm settings that make pnpm ignore a packageManager pin for another tool (zod's main pins
+# "nub", and pnpm then refuses: "This project is configured to use nub").
+PNPM_ENV = {
+    "npm_config_package_manager_strict": "false",
+    "npm_config_manage_package_manager_versions": "false",
+}
+# Lockfile 9.0 is written by pnpm 9, 10 and 11, which disagree on workspace settings (Preact
+# Signals' overrides and patchedDependencies install only with pnpm 11). Tried in this order.
+PNPM_FOR_LOCKFILE_9 = ("9", "10", "11")
+
+
+def install_commands(
+    root: Path, before: str | None, old_npm: bool = False
+) -> list[tuple[list[str], dict[str, str]]]:
+    """install_command, then the fallbacks tried in turn when it fails: for a pnpm lockfile 9.0
+    with no pin, the newer pnpm majors, then an install that may update the lockfile."""
+    command, env = install_command(root, before, old_npm)
+    if "pnpm" not in " ".join(command[:4]):
+        return [(command, env)]
+    env = env | PNPM_ENV
+    commands = [(command, env)]
+    pinned = pinned_manager(root)
+    lock = (
+        (root / "pnpm-lock.yaml").read_text(encoding="utf-8")[:200]
+        if (root / "pnpm-lock.yaml").exists()
+        else ""
+    )
+    if not (pinned and pinned[0] == "pnpm") and re.search(r"lockfileVersion:\s*'?9\.0", lock):
+        for version in PNPM_FOR_LOCKFILE_9:
+            if version != pnpm_version(root):
+                pnpm = f"pnpm@{version}"
+                commands.append(
+                    ([*npx(pnpm, "pnpm", old_npm), *command[command.index("install") :]], env)
+                )
+    # Last: a lockfile no pnpm accepts as it is (zod's main, written by nub).
+    unfrozen = [c if c != "--frozen-lockfile" else "--no-frozen-lockfile" for c in command]
+    commands.append((unfrozen, env))
+    return commands
+
+
+def pnpm_workspace_from_package_json(root: Path) -> None:
+    """pnpm reads workspaces only from pnpm-workspace.yaml; a project that lists them in
+    package.json (zod's main) gets that file, so its lockfile's links resolve."""
+    if not (root / "pnpm-lock.yaml").exists() or (root / "pnpm-workspace.yaml").exists():
+        return
+    workspaces = package_json(root).get("workspaces")
+    if isinstance(workspaces, dict):
+        workspaces = workspaces.get("packages")
+    if not isinstance(workspaces, list) or not workspaces:
+        return
+    lines = ["packages:", *(f"  - {json.dumps(str(w))}" for w in workspaces)]
+    (root / "pnpm-workspace.yaml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def install_node_env(
     root: Path, when: datetime | None, run: Runner = run_with_env, node: Path | None = None
 ) -> Path:
@@ -260,9 +320,16 @@ def install_node_env(
     node = node or standalone_node(node_version(root, when))
     major = re.search(r"node-v(\d+)\.", str(node))
     old_npm = bool(major and int(major.group(1)) < 16)
-    command, extra = install_command(root, when.date().isoformat() if when else None, old_npm)
-    env = {**os.environ, **extra, "PATH": f"{node.parent}{os.pathsep}{os.environ.get('PATH', '')}"}
-    run(command, env, root)
+    pnpm_workspace_from_package_json(root)
+    path = f"{node.parent}{os.pathsep}{os.environ.get('PATH', '')}"
+    attempts = install_commands(root, when.date().isoformat() if when else None, old_npm)
+    for number, (command, extra) in enumerate(attempts, 1):
+        try:
+            run(command, {**os.environ, **extra, "PATH": path}, root)
+            break
+        except subprocess.CalledProcessError:
+            if number == len(attempts):
+                raise
     (root / NODE_MARKER).write_text(str(node) + "\n", encoding="utf-8")
     fw = project_framework(root)
     if fw is None:
@@ -275,15 +342,3 @@ def install_node_env(
     else:
         marker.unlink(missing_ok=True)
     return node
-
-
-def entry_needs_build(package: Path) -> bool:
-    """Whether the package's own entry file (main or module) is missing and a build script
-    would make it. Install scripts are off, so such a package only loads by its name after the
-    build, which then runs in the sandbox with the test."""
-    data = package_json(package)
-    scripts = data.get("scripts")
-    if not isinstance(scripts, dict) or "build" not in scripts:
-        return False
-    entries = [data[k] for k in ("main", "module") if isinstance(data.get(k), str)]
-    return any(not (package / e).exists() and not (package / f"{e}.js").exists() for e in entries)

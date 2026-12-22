@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -272,6 +273,76 @@ def test_install_node_env_writes_the_marker(tmp_path):
     bare = project(tmp_path / "q", deps={})
     with pytest.raises(ValueError, match="names vitest or jest"):
         node_env.install_node_env(bare, None, lambda c, e, d: None, node=binary)
+
+
+def test_pnpm_fallbacks_for_lockfile_9_and_a_broken_lockfile(tmp_path):
+    # Preact Signals: lockfile 9.0, no pin, installs only with pnpm 11. zod's main: pinned to nub,
+    # workspaces in package.json, a lockfile no pnpm takes frozen.
+    root = project(
+        tmp_path / "p",
+        files={"pnpm-lock.yaml": "lockfileVersion: '9.0'\n"},
+        extra={"packageManager": "nub@0.8.3", "workspaces": ["packages/*"]},
+    )
+    tried = []
+
+    def run(command, env, cwd):
+        tried.append(command)
+        assert env["npm_config_package_manager_strict"] == "false"
+        if "--no-frozen-lockfile" not in command:
+            raise subprocess.CalledProcessError(1, command)
+        pkg = root / "node_modules" / "vitest"
+        pkg.mkdir(parents=True)
+        (pkg / "package.json").write_text(json.dumps({"bin": "v.mjs"}))
+        (pkg / "v.mjs").write_text("")
+
+    node_env.install_node_env(root, None, run, node=tmp_path / "node" / "bin" / "node")
+    assert [c[3] for c in tried] == ["pnpm@9", "pnpm@10", "pnpm@11", "pnpm@9"]
+    assert "--no-frozen-lockfile" in tried[-1] and "--frozen-lockfile" in tried[0]
+    assert (root / "pnpm-workspace.yaml").read_text() == 'packages:\n  - "packages/*"\n'
+
+    failing = project(tmp_path / "q", files={"package-lock.json": "{}"})
+
+    def broken(command, env, cwd):
+        raise subprocess.CalledProcessError(1, command)
+
+    with pytest.raises(subprocess.CalledProcessError):
+        node_env.install_node_env(failing, None, broken, node=tmp_path / "n")
+    pinned = project(tmp_path / "r", files={"pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+                     "pnpm-workspace.yaml": "packages: []\n"},
+                     extra={"packageManager": "pnpm@10.4.0", "workspaces": ["x"]})  # fmt: skip
+    assert [c[0][3] for c in node_env.install_commands(pinned, None)] == ["pnpm@10.4.0"] * 2
+    node_env.pnpm_workspace_from_package_json(pinned)
+    assert (pinned / "pnpm-workspace.yaml").read_text() == "packages: []\n"  # kept as it is
+
+
+def test_setup_errors_keep_the_cause_at_the_end():
+    from issue_to_repro.backtest.checkout import setup_error_text
+
+    text = setup_error_text(RuntimeError("x"), "npm WARN deprecated\n" * 500 + "ERR the real cause")
+    assert len(text) <= 2_000 and text.endswith("ERR the real cause") and "[...]" in text
+    assert setup_error_text(RuntimeError("x"), "short") == "RuntimeError: short"
+
+
+def test_a_node_release_put_in_place_by_another_prepare_is_used(tmp_path, monkeypatch):
+    import shutil
+
+    binary = tmp_path / "node-v1.2.4-linux-x64" / "bin" / "node"
+
+    def fake_run(command, **kwargs):
+        archive = Path(command[3])
+        folder = archive.parent / "node-v1.2.4-linux-x64" / "bin"
+        folder.mkdir(parents=True)
+        (folder / "node").write_text("")
+        import tarfile
+
+        with tarfile.open(archive, "w:xz") as tar:
+            tar.add(folder.parent, arcname="node-v1.2.4-linux-x64")
+        shutil.rmtree(folder.parent)
+        binary.parent.mkdir(parents=True)  # the other prepare finished first
+        binary.write_text("")
+
+    monkeypatch.setattr(node_env.subprocess, "run", fake_run)
+    assert node_env.standalone_node("1.2.4", str(tmp_path)) == binary
 
 
 def test_standalone_node_is_reused_when_present(tmp_path):
@@ -685,7 +756,7 @@ def test_a_test_that_cannot_load_the_unbuilt_package_runs_again_after_the_build(
     target.write_text("import { x } from '../'\n")
     calls: list[bool] = []
 
-    def fake_exec(root_, cwd, args, timeout_s, build_first=False, env=None):
+    def fake_exec(root_, cwd, args, timeout_s, build_first=False, env=None, build_dirs=(".",)):
         calls.append(build_first)
         out = (
             "failed: x" if build_first else "Cannot find module '../' from 'issue-repro-1.spec.js'"
@@ -711,6 +782,34 @@ def test_a_test_that_cannot_load_the_unbuilt_package_runs_again_after_the_build(
     command = sandbox._build_then("/n/node-v18/bin/node", ["jest.js"])
     assert command[:2] == ["sh", "-c"] and 'npm-cli.js" run build' in command[2]
     assert command[3:] == ["/n/node-v18/bin/node", "jest.js"]
+    two = sandbox._build_then("/n/node-v18/bin/node", ["jest.js"], ["../form-core", "."])
+    assert "(cd ../form-core && " in two[2] and "(cd . && " in two[2]
+    assert two[2].index("form-core") < two[2].index("(cd . &&")
+
+
+def test_workspace_packages_a_test_needs_built_first(tmp_path):
+    # TanStack Form: react-form's tests load @tanstack/form-core by name, built only on demand.
+    root = _package(tmp_path / "form", {"workspaces": ["packages/*"]})
+    unbuilt = {"main": "dist/index.js", "scripts": {"build": "vite build"}}
+    _package(root / "packages" / "store", {"name": "@t/store", **unbuilt})
+    _package(
+        root / "packages" / "core",
+        {"name": "@t/core", **unbuilt, "dependencies": {"@t/store": "workspace:*"}},
+    )
+    built = _package(
+        root / "packages" / "util", {"name": "@t/util", "main": "i.js", "scripts": {"build": "x"}}
+    )
+    (built / "i.js").write_text("")
+    react = _package(root / "packages" / "react",
+                     {"name": "@t/react", **unbuilt,
+                      "peerDependencies": {"@t/core": "*"}, "devDependencies": {"@t/util": "*"}})  # fmt: skip
+    assert node.sibling_builds(root, react) == [
+        root / "packages" / "store",
+        root / "packages" / "core",
+    ]
+    from issue_to_repro.tools import sandbox
+
+    assert sandbox._builds(root, react) == ["../store", "../core"]
 
 
 def _package(path: Path, data: dict) -> Path:
