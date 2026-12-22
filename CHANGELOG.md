@@ -134,6 +134,12 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- **Tests that accept two outcomes are flagged for `tighten`.** The sandbox notes a test that passes
+  on more than one outcome (a list of accepted results, an error thrown or only logged), so the
+  reviewer names the assertion the maintainer tightens. Among all saved JavaScript tests the note
+  marks exactly the two run 11 tests the human review edited for this (zod#2734, jotai#1347).
+  A stricter rule, asking for one outcome, was tried on fresh runs of both and made each worse,
+  so it is not used. Prompts no longer name the issues they were learned from.
 - README and the product bars bring in JavaScript run 11 and the open bugs run, and say plainly
   which bars are not met: trust as written (95%) and cost and time for the shipped models. The
   trial's cost per issue is now $0.57, run 11's estimate.

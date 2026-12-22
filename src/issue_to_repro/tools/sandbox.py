@@ -300,6 +300,9 @@ def _run_repeatedly(root: Path, target: Path) -> dict[str, Any]:
     catch_all = _catch_all_note(target)
     if catch_all:
         notes.append(catch_all)
+    either = _either_or_note(target)
+    if either:
+        notes.append(either)
     versions = node.older_versions_note(root) if node.is_node_checkout(root) else None
     if versions and RunOutcome.FAILED in outcomes:
         notes.append(versions)
@@ -315,6 +318,32 @@ CATCH_ALL = re.compile(
     r"|instanceof\s+Error\s*\|\|"
     r"|pytest\.raises\(\s*(?:Base)?Exception\s*[,)]"
 )
+
+
+# A test that passes on two different outcomes: a result checked against a list of accepted
+# ones (zod#2734 took symbol keys kept or refused), an error that may be thrown or only logged
+# (jotai#1347), or an error accepted as an alternative to a value.
+EITHER_OR = re.compile(
+    r"expect\(\s*\[[^\]]*\]\s*\)\.toContain(?:Equal)?\("
+    r"|\.toBeOneOf\(|\.toSatisfyAny\("
+    r"|\|\|\s*[\w.]+\s+instanceof\s+\w*Error\b"
+)
+CONSOLE_SPY = re.compile(r"spyOn\(\s*console\s*,\s*['\"](?:error|warn)['\"]")
+
+
+def _either_or_note(target: Path) -> str | None:
+    try:
+        code = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not (EITHER_OR.search(code) or (CONSOLE_SPY.search(code) and "catch" in code)):
+        return None
+    return (
+        "The test looks like it passes on more than one outcome (a list of accepted results, an "
+        "error thrown or only logged, an error or a value). That is right only when the issue "
+        "allows both fixes; the reviewer then names, in `tighten`, the assertion the maintainer "
+        "tightens once they choose."
+    )
 
 
 def _catch_all_note(target: Path) -> str | None:

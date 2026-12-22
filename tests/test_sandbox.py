@@ -252,3 +252,21 @@ def test_a_test_also_runs_on_the_older_framework_the_ci_covers(workspace, monkey
     assert set(sandbox.rerun_on_older(str(workspace), "test_issue_repro_8.py") or []) == {"passed"}
     monkeypatch.setattr(sandbox.node, "older_version", lambda root: None)
     assert sandbox.rerun_on_older(str(workspace), "test_issue_repro_8.py") is None
+
+
+def test_a_test_that_accepts_two_outcomes_gets_a_note(tmp_path):
+    """zod#2734 accepted symbol keys kept or refused; jotai#1347 an error thrown or logged."""
+    from issue_to_repro.tools.sandbox import _either_or_note
+
+    test = tmp_path / "issue-repro-1.test.ts"
+    for code in (
+        'expect(["bar", "symbol key refused"]).toContain(parse())',
+        "jest.spyOn(console, 'error'); try { run() } catch (e) { seen.push(e) }",
+        "expect(result === null || result instanceof TypeError).toBe(true)",
+    ):
+        test.write_text(code)
+        assert "`tighten`" in (_either_or_note(test) or "")
+    for code in ("expect(parse()).toEqual({ foo: 'foo' })", "jest.spyOn(console, 'error')"):
+        test.write_text(code)
+        assert _either_or_note(test) is None
+    assert _either_or_note(tmp_path / "missing.test.ts") is None

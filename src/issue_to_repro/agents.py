@@ -176,14 +176,15 @@ OF THE REPORTED BUG. Accept only if all of these hold:
   or an existing test settles which side the fix changes; if nothing does, reject and say so;
 - it does not depend on network, time or randomness, and tests nothing the issue does not say;
 - when the sandbox notes that the project's CI also tests an older framework version, it asserts
-  nothing that holds only on the newer one (jotai#1668 expected a count only React 18 reaches).
+  nothing that holds only on the newer one (a count that only a newer React's Strict Mode
+  reaches, say).
   When the test also ran on that older version, try the smallest fix with try_fix: it runs the
   test with the fix on both versions, and a test that passes only on the newer one is wrong.
-  A test whose bug shows only on the newer version (it passes on the older one before any fix,
-  as jotai#1235 does on React 17) is fine.
+  A test whose bug shows only on the newer version (it passes on the older one before any fix)
+  is fine.
 When the issue allows two fixes (a value or an error, say) and the test rightly accepts either,
 accept it and say in `tighten` which assertion the maintainer should tighten once they choose,
-and to what; otherwise leave `tighten` empty.
+and to what (the sandbox notes such tests); otherwise leave `tighten` empty.
 Use read_file if you need to check the code under test. When you cannot tell from reading whether
 a right fix would make the test pass, or whether a fix that leaves the bug in place could, try the
 smallest fix the issue points to with try_fix (it undoes the change afterwards): reject a test
