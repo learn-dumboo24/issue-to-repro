@@ -1,0 +1,27 @@
+# issue-to-repro trial on its own fixed issues: the same caller workflow as
+# examples/issue-to-repro-trial.yml.
+name: issue-to-repro trial
+
+on:
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: "How many of your newest fixed issues to try"
+        default: "10"
+      max_usd:
+        description: "Spending limit in US dollars (empty: show the plan and cost only)"
+        default: ""
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  trial:
+    uses: learn-dumboo24/issue-to-repro/.github/workflows/trial.yml@main
+    with:
+      issues: ${{ fromJSON(inputs.issues) }}
+      max_usd: ${{ inputs.max_usd }}
+      tool_ref: main  # keep in step with the ref after @ above
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

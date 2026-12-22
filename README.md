@@ -79,7 +79,16 @@ under `workspace/`, and drop `--dry-run`. Each agent's model and effort can be c
 
 ## Use it on your repository
 
-Copy [`examples/issue-to-repro.yml`](examples/issue-to-repro.yml) to `.github/workflows/` and add an
+**Try it on your own fixed issues first.** Copy
+[`examples/issue-to-repro-trial.yml`](examples/issue-to-repro-trial.yml) to `.github/workflows/`
+and run it from the Actions tab. With `max_usd` left empty it picks your newest fixed issues (10 by
+default) and shows what a run would cost on your key, about $0.40 an issue at the median, without
+spending anything. Run it again with `max_usd` set to your limit, and the run page shows, for each
+issue, whether the team wrote a test that fails before your fix and passes with it, the same check
+as the backtests. It stops before any issue that could take the spend past your limit, and posts
+nothing.
+
+Then, to use it on new issues, copy [`examples/issue-to-repro.yml`](examples/issue-to-repro.yml) to `.github/workflows/` and add an
 `ANTHROPIC_API_KEY` repository secret. Then, on any issue, someone with write access comments:
 
 - `/repro` to run the agent team on the issue. The test runs in the Docker sandbox on GitHub's

@@ -1,0 +1,149 @@
+name: issue-to-repro trial
+
+# Reusable workflow: try the agent team on the calling repository's own newest fixed issues.
+# Nothing is posted anywhere. Copy examples/issue-to-repro-trial.yml into your repository to call
+# it from the Actions tab.
+#
+# - plan: mines the fixed issues and states what a run would cost. No API key, no model calls.
+# - run: only when the caller gives a spending limit (max_usd). It holds the Claude API key and a
+#   read-only token, runs agent-written tests only in the Docker sandbox, and stops before any
+#   issue that could take the spend past the limit.
+on:
+  workflow_call:
+    inputs:
+      issues:
+        description: "How many of the newest fixed issues to try"
+        type: number
+        default: 10
+      max_usd:
+        description: "Spending limit in US dollars; empty plans only and spends nothing"
+        type: string
+        default: ""
+      tool_ref:
+        description: "Branch, tag or commit of learn-dumboo24/issue-to-repro to run (match your uses: ref)"
+        type: string
+        default: main
+      reproducer_model:
+        description: "Claude model for the reproducer and reviewer"
+        type: string
+        default: claude-opus-5-6
+      triager_model:
+        description: "Claude model for the triager and reporter"
+        type: string
+        default: claude-sonnet-5-6
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+
+permissions: {}
+
+concurrency:
+  group: issue-to-repro-trial
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan the trial (no spending)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: read  # reading the fixed issues' text
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: target
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: learn-dumboo24/issue-to-repro
+          ref: ${{ inputs.tool_ref }}
+          path: .issue-to-repro
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3  # no moving v10 tag upstream; pin exact
+      - name: Install issue-to-repro
+        run: uv sync --frozen --project .issue-to-repro
+      - name: Pick the issues and state the cost
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUES: ${{ inputs.issues }}
+          TRIAGER_MODEL: ${{ inputs.triager_model }}
+          REPORTER_MODEL: ${{ inputs.triager_model }}
+          REPRODUCER_MODEL: ${{ inputs.reproducer_model }}
+          REVIEWER_MODEL: ${{ inputs.reproducer_model }}
+        run: |
+          uv run --frozen --project .issue-to-repro issue-to-repro trial plan \
+            --repo "$REPO" --checkout target --issues "$ISSUES" --out-dir trial \
+            --summary trial/plan.md
+          cat trial/plan.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: issue-to-repro-trial-plan
+          path: trial/
+          if-no-files-found: error
+          retention-days: 7
+
+  run:
+    name: Run the trial (Docker sandbox)
+    needs: plan
+    if: inputs.max_usd != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    steps:
+      - name: Check the Claude API key is configured
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add an ANTHROPIC_API_KEY repository secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          path: target
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: learn-dumboo24/issue-to-repro
+          ref: ${{ inputs.tool_ref }}
+          path: .issue-to-repro
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Install issue-to-repro
+        run: uv sync --frozen --project .issue-to-repro
+      - name: Pull the sandbox image
+        run: docker pull -q mirror.gcr.io/library/debian:bookworm-slim
+      - uses: actions/download-artifact@v7
+        with:
+          name: issue-to-repro-trial-plan
+          path: trial/
+      - name: Run the planned issues under the spending limit
+        env:
+          SANDBOX: docker
+          WORKSPACE_ROOT: workspace
+          PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
+          NODE_INSTALL_DIR: ${{ runner.temp }}/node
+          PYTHONDONTWRITEBYTECODE: "1"
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MAX_USD: ${{ inputs.max_usd }}
+          TRIAGER_MODEL: ${{ inputs.triager_model }}
+          REPORTER_MODEL: ${{ inputs.triager_model }}
+          REPRODUCER_MODEL: ${{ inputs.reproducer_model }}
+          REVIEWER_MODEL: ${{ inputs.reproducer_model }}
+        run: |
+          mkdir -p workspace
+          uv run --frozen --project .issue-to-repro issue-to-repro trial run \
+            --plan-dir trial --source target --max-usd "$MAX_USD" --summary trial/report.md
+          cat trial/report.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: issue-to-repro-trial-results
+          path: trial/
+          if-no-files-found: ignore
+          retention-days: 30

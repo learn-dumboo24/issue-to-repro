@@ -1,0 +1,35 @@
+# Try issue-to-repro on your own repository's fixed issues before using it on new ones: copy this
+# file to .github/workflows/issue-to-repro-trial.yml.
+#
+# Actions tab > issue-to-repro trial > Run workflow:
+#   1. Leave max_usd empty. The run page shows which fixed issues it would try and what that would
+#      cost on your Anthropic API key. Nothing is spent.
+#   2. Run it again with max_usd set to your limit, after adding an ANTHROPIC_API_KEY repository
+#      secret (Settings > Secrets and variables > Actions). The run page then shows, per issue,
+#      whether the team wrote a test that fails before your fix and passes with it.
+# Nothing is posted to your issues either way.
+name: issue-to-repro trial
+
+on:
+  workflow_dispatch:
+    inputs:
+      issues:
+        description: "How many of your newest fixed issues to try"
+        default: "10"
+      max_usd:
+        description: "Spending limit in US dollars (empty: show the plan and cost only)"
+        default: ""
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  trial:
+    uses: learn-dumboo24/issue-to-repro/.github/workflows/trial.yml@main
+    with:
+      issues: ${{ fromJSON(inputs.issues) }}
+      max_usd: ${{ inputs.max_usd }}
+      tool_ref: main  # keep in step with the ref after @ above
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
