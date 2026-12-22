@@ -17,6 +17,7 @@ from typing import Any
 
 from ..backtest.runner import MAX_REPORT_CHARS, MAX_TRACE_STEPS, AgentRun, issue_prompt
 from ..config import Settings
+from ..report import code_language
 from .select import Candidate
 
 PrepareLive = Callable[[str, int], Path]
@@ -191,14 +192,116 @@ def render_markdown(rows: list[dict[str, Any]], title: str) -> str:
     for r in reproduced:
         code = r["test_code"] or ""
         marker = fence(code)
+        accepted = r.get("accepted")
+        review = (
+            []
+            if accepted is None
+            else ["Accepted by the reviewer." if accepted else "Rejected by the reviewer.", ""]
+        )
         lines += [
             "",
             f"### [{r['repo']}#{r['issue']}]({r['url']}): {cell(r['title'])}",
             "",
+            *review,
             f"`{r['test_path']}`, failing at {r['commit'][:12] if r['commit'] else 'unknown'}:",
             "",
-            f"{marker}python",
+            f"{marker}{code_language(r['test_path'] or '')}",
             code.rstrip("\n"),
             marker,
         ]
     return "\n".join(lines) + "\n"
+
+
+# Shadow runs with agents outside this process (see backtest/agent_eval.py): `prepare_eval` writes
+# one case directory per open issue, the agents work in it with `issue-to-repro tool`, and
+# `collect_eval` turns what they left into the same result rows as `run_shadow`.
+LIVE_CASE = "live.json"
+
+
+def live_slug(candidate: Candidate) -> str:
+    return f"{candidate.repo.replace('/', '__')}-{candidate.number}"
+
+
+def prepare_eval(
+    candidates: list[Candidate], eval_dir: Path, prepare: PrepareLive, settings: Settings
+) -> list[dict[str, Any]]:
+    """A case directory per open issue, on a checkout of the default branch. Its tests run only
+    in the docker sandbox, which `issue-to-repro tool` enforces for the case."""
+    from ..backtest.agent_eval import hide_git
+
+    if settings.sandbox != "docker":
+        raise RuntimeError("shadow runs execute untrusted code: set SANDBOX=docker")
+    rows = []
+    for candidate in candidates:
+        case_dir = eval_dir / live_slug(candidate)
+        if (case_dir / "case.json").exists():
+            rows.append(json.loads((case_dir / "case.json").read_text(encoding="utf-8")))
+            continue
+        case_dir.mkdir(parents=True, exist_ok=True)
+        ref = f"{candidate.repo}#{candidate.number}"
+        row: dict[str, Any] = {"case_id": ref, "case_dir": str(case_dir.resolve())}
+        (case_dir / LIVE_CASE).write_text(json.dumps(asdict(candidate)), encoding="utf-8")
+        try:
+            checkout = prepare(candidate.repo, candidate.number)
+            row["commit"] = subprocess.run(
+                ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+        except (subprocess.CalledProcessError, OSError) as exc:
+            detail = getattr(exc, "stderr", "") or str(exc)
+            row["setup_error"] = f"{type(exc).__name__}: {detail}"[:2_000]
+        else:
+            hide_git(checkout)
+            row["checkout"] = str(checkout)
+            row["sandbox"] = "docker"
+            prompt = issue_prompt(ref, candidate.title, candidate.body, checkout)
+            (case_dir / "task.md").write_text(prompt, encoding="utf-8")
+        (case_dir / "case.json").write_text(json.dumps(row, indent=1), encoding="utf-8")
+        rows.append(row)
+    return rows
+
+
+def collect_eval(eval_dir: Path, models: str) -> list[ShadowResult]:
+    """One result row per case directory, from the agents' logs and hand-offs."""
+    from ..backtest.agent_eval import load_run
+
+    results = []
+    for case_json in sorted(eval_dir.glob("*/case.json")):
+        case_dir = case_json.parent
+        info = json.loads(case_json.read_text(encoding="utf-8"))
+        data = json.loads((case_dir / LIVE_CASE).read_text(encoding="utf-8"))
+        candidate = Candidate(**{**data, "labels": tuple(data.get("labels", ()))})
+        run = load_run(case_dir)
+        attempts = [r["result"] for r in run.repro_results if r.get("status") == "ok"]
+        last = attempts[-1] if attempts else None
+        setup_error = info.get("setup_error")
+        results.append(
+            ShadowResult(
+                repo=candidate.repo,
+                issue=candidate.number,
+                title=candidate.title,
+                url=candidate.url,
+                created_at=candidate.created_at,
+                commit=info.get("commit"),
+                classification=(run.triage or {}).get("label") or "unknown",
+                verdict="setup_error"
+                if setup_error
+                else (last["verdict"] if last else "no_attempt"),
+                attempts=len(attempts),
+                test_path=last["test_path"] if last else None,
+                test_code=last.get("test_code") if last else None,
+                output_tail=last.get("last_output_tail") if last else None,
+                llm_calls=0,
+                tokens=0,
+                latency_s=0.0,
+                stopped=None if setup_error else run.stopped,
+                models=models,
+                report=run.final_text[:MAX_REPORT_CHARS],
+                error=setup_error,
+                trace=run.trace[:MAX_TRACE_STEPS],
+                accepted=run.accepted,
+            )
+        )
+    return results

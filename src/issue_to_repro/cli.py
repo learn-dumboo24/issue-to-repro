@@ -3,7 +3,7 @@
 import argparse
 import re
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -134,6 +134,20 @@ def build_parser() -> argparse.ArgumentParser:
     shadow_run.add_argument(
         "--skip-tried", help="Folder of earlier results (.jsonl); issues found there are skipped"
     )
+    shadow_prep = shadow_commands.add_parser(
+        "prepare", help="Case directories for agents outside this process (docker sandbox only)"
+    )
+    shadow_prep.add_argument("--config", required=True, help="JSON with repos and selection limits")
+    shadow_prep.add_argument("--eval-dir", required=True, help="Where to write case directories")
+    shadow_prep.add_argument("--repos", help="Comma-separated subset of the config's repos")
+    shadow_prep.add_argument("--per-repo", type=int, help="Override the config's per_repo")
+    shadow_prep.add_argument("--skip-tried", help="Folder of earlier results; skip their issues")
+    shadow_collect = shadow_commands.add_parser(
+        "collect", help="Result rows from the case directories that `shadow prepare` wrote"
+    )
+    shadow_collect.add_argument("--eval-dir", required=True)
+    shadow_collect.add_argument("--out", required=True, help="Results .jsonl (overwritten)")
+    shadow_collect.add_argument("--models", default="claude agents", help="Recorded as models")
     shadow_report = shadow_commands.add_parser("report", help="Summarise shadow results")
     shadow_report.add_argument("--results", required=True, help="Results .jsonl from shadow run")
     shadow_report.add_argument("--title", default="Shadow run")
@@ -214,6 +228,10 @@ def main(argv: list[str] | None = None) -> None:
     elif args.command == "shadow":
         if args.shadow_command == "run":
             _shadow_run(args.config, args.out, args.repos, args.per_repo, args.skip_tried)
+        elif args.shadow_command == "prepare":
+            _shadow_prepare(args.config, args.eval_dir, args.repos, args.per_repo, args.skip_tried)
+        elif args.shadow_command == "collect":
+            _shadow_collect(args.eval_dir, args.out, args.models)
         else:
             _shadow_report(args.results, args.title, args.out)
     elif args.command == "trace":
@@ -443,26 +461,21 @@ def _bench_verify(tasks_file: str, source: str, only: str | None, out: str | Non
         raise SystemExit(1)
 
 
-def _shadow_run(
+def _shadow_candidates(
     config_path: str,
-    out: str,
+    out: str | None,
     repos: str | None,
     per_repo: int | None,
-    skip_tried: str | None = None,
-) -> None:
+    skip_tried: str | None,
+) -> list[Any]:
+    """The open issues to try: the newest candidates per repository not tried before."""
     from dataclasses import replace
     from pathlib import Path
 
-    from .backtest.checkout import prepare_live_checkout
-    from .backtest.runner import run_prompt_team
-    from .config import get_settings
-    from .shadow.run import done_issues, load_results, run_shadow
+    from .shadow.run import done_issues, load_results
     from .shadow.select import load_config, select_issues
     from .tools.github import list_open_issues
 
-    settings = get_settings()
-    if settings.sandbox != "docker":
-        raise SystemExit("shadow runs execute untrusted code: set SANDBOX=docker")
     config = load_config(config_path)
     if per_repo is not None:
         config = replace(config, per_repo=per_repo)
@@ -473,8 +486,7 @@ def _shadow_run(
         if unknown:
             raise SystemExit(f"not in the config: {sorted(unknown)}")
         chosen_repos = tuple(r for r in config.repos if r in wanted)
-    results_path = Path(out)
-    done = done_issues(load_results(results_path))
+    done = done_issues(load_results(Path(out))) if out else set()
     if skip_tried:
         folder = Path(skip_tried)
         if not folder.is_dir():
@@ -487,6 +499,28 @@ def _shadow_run(
         picked = select_issues(repo, list_open_issues(repo), config, done)
         print(f"{repo}: {[c.number for c in picked]}")
         candidates += picked
+    return candidates
+
+
+def _shadow_run(
+    config_path: str,
+    out: str,
+    repos: str | None,
+    per_repo: int | None,
+    skip_tried: str | None = None,
+) -> None:
+    from pathlib import Path
+
+    from .backtest.checkout import prepare_live_checkout
+    from .backtest.runner import run_prompt_team
+    from .config import get_settings
+    from .shadow.run import run_shadow
+
+    settings = get_settings()
+    if settings.sandbox != "docker":
+        raise SystemExit("shadow runs execute untrusted code: set SANDBOX=docker")
+    candidates = _shadow_candidates(config_path, out, repos, per_repo, skip_tried)
+    results_path = Path(out)
 
     def prepare(name: str, number: int) -> Path:
         return prepare_live_checkout(name, number, settings.workspace_root)
@@ -497,6 +531,45 @@ def _shadow_run(
             f"{r.repo}#{r.issue}: {r.classification} {r.verdict} calls={r.llm_calls} "
             f"tokens={r.tokens} {r.latency_s}s stopped={r.stopped} error={r.error}"
         )
+
+
+def _shadow_prepare(
+    config_path: str,
+    eval_dir: str,
+    repos: str | None,
+    per_repo: int | None,
+    skip_tried: str | None,
+) -> None:
+    from pathlib import Path
+
+    from .backtest.checkout import prepare_live_checkout
+    from .config import get_settings
+    from .shadow.run import prepare_eval
+
+    settings = get_settings()
+    if settings.sandbox != "docker":
+        raise SystemExit("shadow runs execute untrusted code: set SANDBOX=docker")
+    candidates = _shadow_candidates(config_path, None, repos, per_repo, skip_tried)
+
+    def prepare(name: str, number: int) -> Path:
+        return prepare_live_checkout(name, number, settings.workspace_root)
+
+    for row in prepare_eval(candidates, Path(eval_dir), prepare, settings):
+        state = "setup_error" if "setup_error" in row else "ready"
+        print(f"{row['case_id']}: {state} {row['case_dir']}")
+
+
+def _shadow_collect(eval_dir: str, out: str, models: str) -> None:
+    import json
+    from dataclasses import asdict
+    from pathlib import Path
+
+    from .shadow.run import collect_eval
+
+    rows = collect_eval(Path(eval_dir), models)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text("".join(json.dumps(asdict(r)) + "\n" for r in rows), encoding="utf-8")
+    print(f"{len(rows)} results written to {out}")
 
 
 def _shadow_report(results: str, title: str, out: str | None) -> None:
