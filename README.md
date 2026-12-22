@@ -17,10 +17,12 @@ before it is posted.
 claimed tests are confirmed by the maintainers' real fix (97%), 70 of 106 issues end with a
 verified test (66%), and all 106 checkouts ran with no setup. Estimated cost and time: about
 $0.27 and 4 minutes per issue at the median.** On JavaScript and TypeScript projects
-(vitest and jest), the last seven runs of about 50 new issues each: 176 of 190 claimed tests
+(vitest and jest), the last seven runs of about 50 new issues each: 175 of 189 claimed tests
 confirmed by the real fix (93%; 97%, 87%, 90%, 81%, 95%, 100%, 97%) and 326 of 347 checkouts ran
-with no setup. The last three runs confirmed 78 of 80 claims (98%); the latest confirmed 29 of 30
-at $0.26 and 3.2 minutes of model time per issue at the median.
+with no setup. The last three runs confirmed 77 of 79 claims (97%); the latest confirmed 28 of 29
+at $0.26 and 3.2 minutes of model time per issue at the median, and a person reviewing 20 of its
+tests found 18 correct as written, 2 needing a small edit and none wrong. One test that nearly
+copies the maintainers' own is left out of these counts.
 [Results and what went wrong](results/team-opus/README.md) ·
 [JavaScript results](results/team-javascript/run-9/README.md) ·
 [Cost and time estimate](results/team-opus/cost-and-time.md) ·
@@ -149,7 +151,10 @@ uv run issue-to-repro backtest report --results results/click.jsonl --title "Cli
 Runs are capped per case (`BACKTEST_MAX_LLM_CALLS`, `BACKTEST_MAX_TOKENS`) and per run
 (`BACKTEST_MAX_USD`, an upper-bound estimate from published prices), append to the results file,
 and resume where they stopped. The report counts verified reproductions with a confidence interval,
-and how many reports for issues with no test claimed name the code and what is missing.
+and how many reports for issues with no test claimed name the code and what is missing. Each
+confirmed test is also compared with the test the fix commit added: one that repeats it in long
+runs the issue does not show may be recalled rather than worked out, and the report counts it
+apart (`backtest overlap` adds this to an older results file).
 
 The same cases can also be run by agents that call the tools through the CLI:
 `backtest prepare` sets up each case, `tool` runs one agent tool against a case directory, and
@@ -161,7 +166,7 @@ The same cases can also be run by agents that call the tools through the CLI:
 |---|---|---|---|---|
 | Opus 5.5 team, current rules ([details](results/team-opus/README.md)) | 106 (9 repos) | 72 | 70 (97%) | 66% |
 | Opus 5.5 team, first rules | 106 (9 repos) | 66 | 64 (97%) | 60% |
-| Opus 5.5 team, JavaScript and TypeScript, run 9 ([details](results/team-javascript/run-9/README.md)) | 50 (4 repos) | 30 | 29 (97%) | 58% |
+| Opus 5.5 team, JavaScript and TypeScript, run 9 ([details](results/team-javascript/run-9/README.md)) | 49 (4 repos) | 29 | 28 (97%) | 57% |
 | Opus 5.5 team, JavaScript and TypeScript, run 8 ([details](results/team-javascript/run-8/README.md)) | 50 (5 new repos) | 28 | 28 (100%) | 56% |
 | Opus 5.5 team, JavaScript and TypeScript, run 7 ([details](results/team-javascript/run-7/README.md)) | 47 (7 repos) | 22 | 21 (95%) | 45% |
 | Opus 5.5 team, JavaScript and TypeScript, run 6 ([details](results/team-javascript/run-6/README.md)) | 50 (7 repos) | 27 | 22 (81%) | 44% |
@@ -208,13 +213,17 @@ approval label.
   or jest** (including monorepos). Bugs that need services, networks, browsers, GUIs or a
   particular operating system are out of reach of the sandbox; they end as `setup_error`,
   `invalid` or `not_reproduced`.
-- **The trust number is checked against real fixes, not yet by people.** A test that the fix makes
-  pass can still assert more than it should; human review of a sample is the next check.
+- **The trust number is checked against real fixes, and by people on one sample so far.** A test
+  that the fix makes pass can still assert less than it should. A person reviewed 20 confirmed
+  tests from JavaScript run 9: 18 correct as written, 2 needing a stronger assertion, 0 wrong.
 - **The triage rules were adjusted on the same backtest issues**, so the reach gain from the
   current rules is an upper bound until it holds on new issues.
-- **Contamination:** fixed issues are public, so models may have seen them. The task is to write a
-  failing test, not the fix, which lowers but does not remove the risk. Shadow mode uses open
-  issues, which no model can have seen fixed.
+- **Contamination:** fixed issues are public, so models may have seen them, maintainers' tests
+  included. In JavaScript run 9 the test for jotai#2168, an issue with no code in it, matched the
+  maintainers' own test almost word for word, title and variable names included. It is left out
+  of the counts, and `backtest overlap` now flags any confirmed test that repeats long runs of the
+  maintainers' new test code that the issue does not show; of 281 confirmed tests so far, it flags
+  only that one. Shadow mode uses open issues, which no model can have seen fixed.
 
 ## How this compares
 

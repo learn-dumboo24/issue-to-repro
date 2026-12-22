@@ -25,6 +25,7 @@ class Summary:
     not_verified: int = 0  # cases where no test was claimed
     useful_failures: int = 0  # ...whose report names the code and what is missing (bar 4)
     measured: bool = True  # token counts and latencies were recorded for every case
+    near_copies: int = 0  # verified tests that nearly copy the maintainers' own test
 
     @property
     def verified_rate(self) -> float:
@@ -86,6 +87,7 @@ def summarize(results: list[dict[str, Any]]) -> Summary:
         not_verified=len(failures),
         useful_failures=sum(1 for r in failures if is_useful(r.get("report"), r.get("label"))),
         measured=measured,
+        near_copies=sum(1 for r in results if r["fail_to_pass"] is True and r.get("near_copy")),
     )
 
 
@@ -108,6 +110,13 @@ def render_markdown(results: list[dict[str, Any]], title: str) -> str:
             f"| ...confirmed by the real fix (precision) | {s.verified} ({s.precision:.0%}, "
             f"{interval_text(s.precision_interval)}) |"
         ),
+        *(
+            [
+                f"| ...of which nearly copy the maintainers' own test (may be recalled) | {s.near_copies} |"
+            ]
+            if s.near_copies
+            else []
+        ),
         f"| Outcomes | {', '.join(f'{k}: {v}' for k, v in s.verdicts.items())} |",
         (
             f"| Useful reports when no test was claimed (code and what is missing named) | {s.useful_failures} "
@@ -129,6 +138,8 @@ def render_markdown(results: list[dict[str, Any]], title: str) -> str:
     ]
     for r in results:
         f2p = {True: "✅", False: "❌", None: "–"}[r["fail_to_pass"]]
+        if r["fail_to_pass"] and r.get("near_copy"):
+            f2p += " (near-copy)"
         tokens = (
             f"{r['prompt_tokens'] + r['output_tokens']:,}"
             if r["prompt_tokens"] is not None

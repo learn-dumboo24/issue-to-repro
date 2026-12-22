@@ -48,9 +48,15 @@ All notable changes are listed here. The format follows
   immutable-js/immutable-js (7), pmndrs/jotai (107), pmndrs/valtio (17) and reduxjs/redux (3),
   listed in `datasets/sources-js.json`. A test checkout of each installed with no setup, except
   the oldest luxon commits, whose dependencies include a GitHub tarball the install cannot fetch.
-- JavaScript backtest 9 on 50 new issues (zod, jotai, luxon, valtio): 29 of 30 claimed tests
-  confirmed by the real fix; $0.26 and 3.2 minutes of model time per issue at the median; 18 of
-  20 sampled tests committable as written, 0 wrong
+- **Near-copies of the maintainers' own test are flagged.** `backtest overlap`, and every new
+  backtest, measures how much of a confirmed test repeats, in runs of 12 tokens or more, test code
+  the fix commit added and the issue does not show. A test at 60% or more, or with one run of 100
+  tokens, may be recalled rather than worked out from the issue; reports count these apart. Of
+  281 confirmed tests so far, only jotai#2168 is flagged (86%, a run of 131).
+- JavaScript backtest 9 on 50 new issues (zod, jotai, luxon, valtio): 28 of 29 claimed tests
+  confirmed by the real fix, leaving out jotai#2168, whose test nearly copies the maintainers'
+  own; $0.26 and 3.2 minutes of model time per issue at the median. A person reviewed 20 of the
+  tests: 18 correct as written, 2 needing a stronger assertion, 0 wrong
   ([`results/team-javascript/run-9/`](results/team-javascript/run-9/README.md)).
 - JavaScript backtest 8 on 50 issues from five repositories the team had never seen (luxon,
   jotai, valtio, immutable-js, redux): 28 of 28 claimed tests confirmed by the real fix; $0.22 and

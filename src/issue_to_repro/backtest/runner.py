@@ -18,6 +18,7 @@ from ..observability.tracing import TRACER
 from ..tools.sandbox import rerun_test
 from .checkout import prepare_checkout
 from .dataset import Case
+from .overlap import maintainer_overlap
 from .pricing import worst_case_cost
 
 MAX_REPORT_CHARS = 4_000
@@ -69,6 +70,9 @@ class CaseResult:
     accepted: bool | None = None  # reviewer's decision on the last sandbox-verified test
     label: str | None = None  # triage label: bug, question, feature_request, duplicate, needs_info
     report: dict[str, Any] | None = None  # the reporter's structured report, if it gave one
+    # A confirmed test's overlap with the maintainers' own test (backtest/overlap.py)
+    copied_share: float | None = None
+    near_copy: bool | None = None  # may be recalled rather than worked out from the issue
 
 
 RunAgents = Callable[[Case, Path, Settings], AgentRun]
@@ -139,6 +143,7 @@ def _run_case(
             with TRACER.start_as_current_span("backtest.fix_check"):
                 fix_runs = check_against_fix(checkout, case, last["test_path"])
             fail_to_pass = fix_verdict(fix_runs)
+    copied = maintainer_overlap(checkout, case, test_code) if fail_to_pass and test_code else None
     return CaseResult(
         case_id=case.case_id,
         issue_number=case.issue_number,
@@ -160,6 +165,8 @@ def _run_case(
         accepted=run.accepted,
         label=(run.triage or {}).get("label"),
         report=run.report,
+        copied_share=copied.share if copied else None,
+        near_copy=copied.near_copy if copied else None,
     )
 
 
