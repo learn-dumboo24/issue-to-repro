@@ -318,7 +318,9 @@ def find_test_requirements(root: Path) -> list[str]:
     """Test dependencies declared outside the project's extras."""
     pyproject = _pyproject(root)
     groups = pyproject.get("dependency-groups", {})
-    for name in TEST_GROUPS:
+    for name in (*TEST_GROUPS, "dev"):
+        # A "dev" group usually holds the test plugins (pytest-cov and the like) when no test
+        # group exists.
         if name in groups:
             return sorted(_group(groups, name, set()))
     poetry = pyproject.get("tool", {}).get("poetry", {})
