@@ -11,6 +11,7 @@ import re
 import shlex
 import subprocess
 import tomllib
+from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -414,8 +415,11 @@ def _run_node_once(
         return done
     output = done.stdout + "\n" + done.stderr
     outcome = RunOutcome(node.classify(done.returncode, output))
-    if outcome in (RunOutcome.INVALID, RunOutcome.ERROR) and _needs_build(root, output):
-        built = _node_exec(root, package, args, timeout_s, build_first=True, env=env)
+    builds = _builds(root, package)
+    if outcome in (RunOutcome.INVALID, RunOutcome.ERROR) and builds and CANNOT_FIND.search(output):
+        built = _node_exec(
+            root, package, args, timeout_s, build_first=True, env=env, build_dirs=builds
+        )
         if isinstance(built, tuple):
             return built
         done = built
@@ -469,16 +473,24 @@ CANNOT_FIND = re.compile(
 BUILD_FAILED = 97
 
 
-def _needs_build(root: Path, output: str) -> bool:
-    return (root / BUILD_MARKER).is_file() and bool(CANNOT_FIND.search(output))
+def _builds(root: Path, package: Path) -> list[str]:
+    """The folders to build, relative to `package`, before a test that cannot find a module:
+    unbuilt workspace packages it depends on, then its own, when set up as needing it."""
+    dirs = [os.path.relpath(p, package) for p in node.sibling_builds(root, package)]
+    if (root / BUILD_MARKER).is_file():
+        dirs.append(".")
+    return dirs
 
 
-def _build_then(node_path: str, args: list[str]) -> list[str]:
-    """`node <args>` after the package's own build (npm run build, with the Node it was set up
-    with); a failed build exits with BUILD_FAILED and its output on stderr."""
+def _build_then(node_path: str, args: list[str], dirs: Sequence[str] = (".",)) -> list[str]:
+    """`node <args>` after each folder's build (npm run build, with the Node it was set up
+    with), in order; a failed build exits with BUILD_FAILED and its output on stderr."""
     npm = str(Path(node_path).resolve().parent.parent / "lib" / "node_modules" / "npm" / "bin")
+    builds = " && ".join(
+        f'(cd {shlex.quote(d)} && "$0" "{npm}/npm-cli.js" run build)' for d in dirs
+    )
     script = (
-        f'"$0" "{npm}/npm-cli.js" run build >/tmp/issue-repro-build.log 2>&1 '
+        f"{{ {builds}; }} >/tmp/issue-repro-build.log 2>&1 "
         f"|| {{ cat /tmp/issue-repro-build.log >&2; exit {BUILD_FAILED}; }}; "
         'exec "$0" "$@"'
     )
@@ -492,11 +504,16 @@ def _node_exec(
     timeout_s: int,
     build_first: bool = False,
     env: dict[str, str] | None = None,
+    build_dirs: Sequence[str] = (".",),
 ) -> subprocess.CompletedProcess[str] | tuple[RunOutcome, str]:
     """Run `node <args>` from `cwd` in the sandbox, with `env` added; a timeout comes back as an
     outcome."""
     settings = get_settings()
-    inner = _build_then(node_binary(root), args) if build_first else [node_binary(root), *args]
+    inner = (
+        _build_then(node_binary(root), args, build_dirs)
+        if build_first
+        else [node_binary(root), *args]
+    )
     name = None
     if settings.sandbox == "docker":
         name = container_name()

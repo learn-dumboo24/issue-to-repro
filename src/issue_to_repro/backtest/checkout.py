@@ -373,3 +373,16 @@ def checkout_python(checkout: str | Path) -> Path | None:
     """The checkout's own interpreter, if `prepare_checkout` created one."""
     candidate = Path(checkout) / ".venv" / "bin" / "python"
     return candidate if candidate.exists() else None
+
+
+SETUP_ERROR_CHARS = 2_000
+
+
+def setup_error_text(exc: BaseException, detail: str) -> str:
+    """A setup error for a case's row: the end of the output, where the cause is (the start is
+    usually warnings), with the start kept short."""
+    text = f"{type(exc).__name__}: {detail}"
+    if len(text) <= SETUP_ERROR_CHARS:
+        return text
+    head = text[:300]
+    return f"{head}\n[...]\n{text[-(SETUP_ERROR_CHARS - len(head) - 7) :]}"

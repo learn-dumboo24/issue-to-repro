@@ -248,6 +248,46 @@ def wrong_runner_note(fw: Framework, code: str) -> str | None:
     return None
 
 
+def entry_needs_build(package: Path) -> bool:
+    """Whether the package's own entry file (main or module) is missing and a build script
+    would make it. Install scripts are off, so such a package only loads by its name after the
+    build, which then runs in the sandbox with the test."""
+    data = package_json(package)
+    scripts = data.get("scripts")
+    if not isinstance(scripts, dict) or "build" not in scripts:
+        return False
+    entries = [data[k] for k in ("main", "module") if isinstance(data.get(k), str)]
+    return any(not (package / e).exists() and not (package / f"{e}.js").exists() for e in entries)
+
+
+def sibling_builds(root: Path, package: Path) -> list[Path]:
+    """Workspace packages that `package` depends on, directly or through each other, whose entry
+    is missing until they are built; dependencies first. TanStack Form's React tests load
+    @tanstack/form-core by name, which exists only after its build."""
+    named: dict[str, Path] = {}
+    for member in workspace_packages(root):
+        name = package_json(member).get("name")
+        if isinstance(name, str):
+            named[name] = member
+    order: list[Path] = []
+    seen: set[Path] = set()
+
+    def visit(current: Path) -> None:
+        if current in seen:
+            return
+        seen.add(current)
+        data = package_json(current)
+        for dep in {**_dependencies(data), **(data.get("peerDependencies") or {})}:
+            member = named.get(dep)
+            if member is not None and member != package:
+                visit(member)
+        if current != package and entry_needs_build(current):
+            order.append(current)
+
+    visit(package)
+    return order
+
+
 def workspace_packages(root: Path) -> list[Path]:
     """The workspace packages of a monorepo (npm or yarn `workspaces`, pnpm-workspace.yaml)."""
     patterns: list[str] = []
