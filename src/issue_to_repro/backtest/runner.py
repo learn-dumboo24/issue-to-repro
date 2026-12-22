@@ -16,7 +16,7 @@ from typing import Any
 
 from ..config import Settings, get_settings
 from ..observability.tracing import TRACER
-from ..tools.sandbox import rerun_test
+from ..tools.sandbox import rerun_on_older, rerun_test
 from .checkout import prepare_checkout
 from .dataset import Case
 from .overlap import maintainer_overlap
@@ -256,6 +256,9 @@ def dependency_changes(checkout: Path, case: Case) -> list[str]:
 # Appended to the fix runs when the fix's own tree does not build: a test the project already had
 # fails to load on it but loads on the base (immer#502 imports a module its commit lacks).
 FIX_BROKEN = "fix_does_not_build"
+# The test passes with the fix, but fails with it on the older framework the project's CI also
+# runs (jotai#1668 on React 17), so it cannot be committed: not confirmed.
+FAILS_ON_OLDER = "fails_with_fix_on_older_version"
 BROKEN_RUNS = ("invalid", "error")
 
 
@@ -289,6 +292,16 @@ def _loads(checkout: Path, control: Path) -> bool:
     return runs[-1] not in BROKEN_RUNS
 
 
+def _fails_on_older(checkout: Path, test_path: str) -> bool:
+    """Whether the test fails on the older framework the project's CI also runs, when the
+    checkout was set up with one."""
+    from ..tools import node
+
+    if node.older_version(checkout) is None:
+        return False
+    return "failed" in (rerun_on_older(str(checkout), test_path) or [])
+
+
 def check_against_fix(checkout: Path, case: Case, test_path: str) -> list[str]:
     """Apply the real fix's source changes, rerun the agents' test, then restore the base.
 
@@ -320,6 +333,8 @@ def check_against_fix(checkout: Path, case: Case, test_path: str) -> list[str]:
         if deps:
             install_node_env(checkout, commit_date(checkout, case.fix_commit), node=node)
         runs = list(rerun_test(str(checkout), test_path)["runs"])
+        if all(r == "passed" for r in runs) and _fails_on_older(checkout, test_path):
+            runs.append(FAILS_ON_OLDER)
         control = _control_test(checkout, test_path) if runs[-1] in BROKEN_RUNS else None
         control_broken_on_fix = control is not None and not _loads(checkout, control)
     finally:

@@ -177,6 +177,10 @@ OF THE REPORTED BUG. Accept only if all of these hold:
 - it does not depend on network, time or randomness, and tests nothing the issue does not say;
 - when the sandbox notes that the project's CI also tests an older framework version, it asserts
   nothing that holds only on the newer one (jotai#1668 expected a count only React 18 reaches).
+  When the test also ran on that older version, try the smallest fix with try_fix: it runs the
+  test with the fix on both versions, and a test that passes only on the newer one is wrong.
+  A test whose bug shows only on the newer version (it passes on the older one before any fix,
+  as jotai#1235 does on React 17) is fine.
 When the issue allows two fixes (a value or an error, say) and the test rightly accepts either,
 accept it and say in `tighten` which assertion the maintainer should tighten once they choose,
 and to what; otherwise leave `tighten` empty.
