@@ -807,6 +807,65 @@ def older_ci_versions(root: Path) -> dict[str, list[int]]:
     return older
 
 
+# The older React the CI covers is installed beside the checkout's own packages, so a test can
+# also run on it (see isolation.NODE_RUN_SCRIPT's OVERRIDE). React 16 is left out: jotai's CI
+# patches the sources (classic JSX runtime) before it runs there.
+OLDER_DIR = ".issue-repro-older"
+OLDEST_RUNNABLE = {"react": 17}
+# Testing Library for React 13 and later needs React 18; 12 is the last for React 16 and 17.
+LEGACY_TESTING_LIBRARY = "@testing-library/react@12"
+
+
+@dataclass(frozen=True)
+class OlderVersion:
+    """An older framework major the project's CI also runs, installed in `path`."""
+
+    library: str
+    major: int
+    path: Path
+    packages: tuple[str, ...]  # the names that replace the checkout's own copies
+
+    @property
+    def label(self) -> str:
+        return f"{self.library.capitalize()} {self.major}"
+
+
+def older_target(root: Path) -> tuple[str, int] | None:
+    """The oldest framework major the CI covers that the tests can run on unchanged: React 17
+    for jotai, whose CI also runs 16 and 17 while the checkout has 18."""
+    for lib, oldest in OLDEST_RUNNABLE.items():
+        majors = [m for m in older_ci_versions(root).get(lib, []) if m >= oldest]
+        if majors:
+            return lib, min(majors)
+    return None
+
+
+def older_specs(root: Path, lib: str, major: int) -> list[str]:
+    """What to install for `lib`'s older `major`: the library, its DOM renderer when the checkout
+    has one, and the last Testing Library that supports that major."""
+    specs = [f"{lib}@{major}"]
+    if lib == "react":
+        if (root / "node_modules" / "react-dom").is_dir():
+            specs.append(f"react-dom@{major}")
+        testing = package_json(root / "node_modules" / "@testing-library" / "react").get("version")
+        if isinstance(testing, str) and major < 18 and int(testing.split(".")[0] or 0) >= 13:
+            specs.append(LEGACY_TESTING_LIBRARY)
+    return specs
+
+
+def older_version(root: Path) -> OlderVersion | None:
+    """The older framework installed beside the checkout at setup, if any."""
+    target = older_target(root)
+    if target is None:
+        return None
+    lib, major = target
+    path = root / OLDER_DIR / f"{lib}-{major}"
+    names = [s.rsplit("@", 1)[0] for s in older_specs(root, lib, major)]
+    if not all((path / "node_modules" / n / "package.json").is_file() for n in names):
+        return None
+    return OlderVersion(lib, major, path, tuple(names))
+
+
 def older_versions_note(root: Path) -> str | None:
     older = older_ci_versions(root)
     if not older:

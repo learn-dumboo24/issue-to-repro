@@ -214,3 +214,41 @@ def test_try_fix_runs_the_test_with_a_fix_and_undoes_it(workspace):
         {"repo_dir": str(workspace), "test_relpath": "test_issue_repro_8.py", "edits": right},
     )
     assert wrapped["status"] == "ok" and wrapped["result"]["passes_with_fix"] is True
+
+
+def test_a_test_also_runs_on_the_older_framework_the_ci_covers(workspace, monkeypatch):
+    """jotai#1668: the test passed with the fix on React 18 but failed on React 17, which jotai's
+    CI also runs. jotai#1235: the bug shows only on React 18, so on 17 the test passes before the
+    fix, which is fine."""
+    from issue_to_repro.tools import node, sandbox
+
+    older = node.OlderVersion("react", 17, workspace / ".issue-repro-older", ("react",))
+    monkeypatch.setattr(sandbox.node, "older_version", lambda root: older)
+    on_older: list[RunOutcome] = []
+
+    def run_node(root, target, timeout_s, zone=None, older=None):
+        assert older is not None  # only the older runs come here; the rest run with pytest
+        return on_older[0], "1 failed, 0 passed, 1 total"
+
+    monkeypatch.setattr(sandbox, "_run_node_once", run_node)
+    on_older[:] = [RunOutcome.PASSED]
+    result = run_reproduction(str(workspace), "test_issue_repro_8.py", FAILING)
+    assert result["older"]["version"] == "React 17" and set(result["older"]["runs"]) == {"passed"}
+    assert "bug shows only on the newer version" in result["note"]
+    on_older[:] = [RunOutcome.FAILED]
+    result = run_reproduction(str(workspace), "test_issue_repro_8.py", FAILING)
+    assert "try_fix runs the test with a fix on both versions" in result["note"]
+    on_older[:] = [RunOutcome.INVALID]
+    result = run_reproduction(str(workspace), "test_issue_repro_8.py", FAILING)
+    assert result["older"]["runs"] == ["invalid"] and "could not run on React 17" in result["note"]
+
+    right = [{"path": "demo/__init__.py", "old": "return a - b", "new": "return a + b"}]
+    on_older[:] = [RunOutcome.FAILED]
+    answer = try_fix(str(workspace), "test_issue_repro_8.py", right)
+    assert answer["passes_with_fix"] is False and "fails on React 17" in answer["note"]
+    on_older[:] = [RunOutcome.PASSED]
+    answer = try_fix(str(workspace), "test_issue_repro_8.py", right)
+    assert answer["passes_with_fix"] is True and set(answer["older"]["runs"]) == {"passed"}
+    assert set(sandbox.rerun_on_older(str(workspace), "test_issue_repro_8.py") or []) == {"passed"}
+    monkeypatch.setattr(sandbox.node, "older_version", lambda root: None)
+    assert sandbox.rerun_on_older(str(workspace), "test_issue_repro_8.py") is None

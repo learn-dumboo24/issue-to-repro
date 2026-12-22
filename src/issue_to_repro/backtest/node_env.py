@@ -22,9 +22,12 @@ from typing import Any
 from ..config import get_settings
 from ..tools.isolation import BUILD_MARKER, NODE_MARKER
 from ..tools.node import (
+    OLDER_DIR,
     entry_needs_build,
     framework,
     framework_entry,
+    older_specs,
+    older_target,
     package_json,
     project_framework,
     workspace_packages,
@@ -341,4 +344,24 @@ def install_node_env(
         marker.write_text(str(package.relative_to(root)) + "\n", encoding="utf-8")
     else:
         marker.unlink(missing_ok=True)
+    install_older(root, run, path)
     return node
+
+
+def install_older(root: Path, run: Runner, path: str) -> None:
+    """Install the oldest framework major the project's CI also runs (React 17 for jotai on React
+    18) beside the checkout, so a test can run there too. Best effort: without it, the run only
+    notes that the CI covers that version."""
+    target = older_target(root)
+    if target is None:
+        return
+    lib, major = target
+    folder = root / OLDER_DIR / f"{lib}-{major}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "package.json").write_text('{"private": true}\n', encoding="utf-8")
+    command = ["npm", "install", "--no-save", "--no-package-lock", "--ignore-scripts",
+               "--no-audit", "--no-fund", "--prefix", str(folder), *older_specs(root, lib, major)]  # fmt: skip
+    try:
+        run(command, {**os.environ, "PATH": path}, folder)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        shutil.rmtree(folder, ignore_errors=True)

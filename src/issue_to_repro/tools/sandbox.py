@@ -9,7 +9,9 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
+import tempfile
 import tomllib
 from collections.abc import Sequence
 from enum import StrEnum
@@ -21,6 +23,7 @@ from . import node
 from .isolation import (
     BUILD_MARKER,
     HOST_TIMEOUT_GRACE_S,
+    NODE_RUN_SCRIPT,
     TIMEOUT_EXIT_CODES,
     checkout_python,
     container_name,
@@ -118,7 +121,60 @@ def run_reproduction(repo_dir: str, test_relpath: str, test_code: str) -> dict[s
         raise ValueError(f"test_relpath must be a file named {described} inside the checkout")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(test_code, encoding="utf-8")
-    return _run_repeatedly(root, target)
+    result = _run_repeatedly(root, target)
+    if result["verdict"] == str(Verdict.REPRODUCED):
+        _add_older_run(root, target, result)
+    return result
+
+
+def run_on_older(
+    root: Path, target: Path
+) -> tuple[node.OlderVersion, list[RunOutcome], str] | None:
+    """Run the test on the older framework the project's CI also covers (React 17 for jotai on
+    React 18), when the checkout was set up with it; None otherwise."""
+    older = node.older_version(root)  # None for a Python checkout, which has no node_modules
+    if older is None:
+        return None
+    settings = get_settings()
+    outcomes: list[RunOutcome] = []
+    output = ""
+    for _ in range(settings.repro_runs):
+        outcome, output = _run_node_once(root, target, settings.test_timeout_s, older=older)
+        outcomes.append(outcome)
+        if outcome not in (RunOutcome.FAILED, RunOutcome.PASSED):
+            break
+    return older, outcomes, output
+
+
+def rerun_on_older(repo_dir: str, test_relpath: str) -> list[str] | None:
+    """The runs of an existing test on the older framework, for the fix check; None without one."""
+    root = resolve_checkout(repo_dir)
+    found = run_on_older(root, (root / test_relpath).resolve())
+    return None if found is None else [str(o) for o in found[1]]
+
+
+def _add_older_run(root: Path, target: Path, result: dict[str, Any]) -> None:
+    """Run a reproduced test once on the older framework too, and say what that shows."""
+    found = run_on_older(root, target)
+    if found is None:
+        return
+    older, outcomes, output = found
+    result["older"] = {"version": older.label, "runs": [str(o) for o in outcomes]}
+    if outcomes[-1] is RunOutcome.PASSED:
+        said = (
+            f"On {older.label}, which the project's CI also runs, the test passes on this code: "
+            "the bug shows only on the newer version. That is fine for a regression test."
+        )
+    elif outcomes[-1] is RunOutcome.FAILED:
+        said = (
+            f"It also fails on {older.label}, which the project's CI also runs. A right test must "
+            f"pass there once the bug is fixed: try_fix runs the test with a fix on both versions."
+        )
+    else:
+        first = node.failure_summary(output).strip().splitlines()[:1]
+        said = f"It could not run on {older.label} ({first[0] if first else outcomes[-1]})."
+    note = result.get("note")
+    result["note"] = f"{note} {said}" if note else said
 
 
 # Node options from the host (a proxy CA flag, a memory cap) are not the project's, and some
@@ -186,16 +242,30 @@ def try_fix(repo_dir: str, test_relpath: str, edits: list[dict[str, str]]) -> di
             originals.setdefault(path, text)
             path.write_text(text.replace(old, new, 1), encoding="utf-8")
         result = _run_repeatedly(root, target)
+        passes = result["verdict"] == str(Verdict.NOT_REPRODUCED)
+        older = run_on_older(root, target) if passes else None
     finally:
         for path, text in originals.items():
             path.write_text(text, encoding="utf-8")
-    return {
-        "passes_with_fix": result["verdict"] == str(Verdict.NOT_REPRODUCED),
+    answer = {
+        "passes_with_fix": passes,
         "verdict_with_fix": result["verdict"],
         "runs": result["runs"],
         "last_output_tail": result["last_output_tail"],
         "note": "The fix was undone; the checkout is as it was.",
     }
+    if older is not None:
+        version, outcomes, output = older
+        held = all(o is RunOutcome.PASSED for o in outcomes)
+        answer["older"] = {"version": version.label, "runs": [str(o) for o in outcomes]}
+        if not held and RunOutcome.FAILED in outcomes:
+            answer["passes_with_fix"] = False
+            answer["note"] += (
+                f" With this fix the test passes on the checkout's version but fails on "
+                f"{version.label}, which the project's CI also runs: it asserts something only "
+                "the newer version does. " + node.failure_summary(output)[-600:]
+            )
+    return answer
 
 
 def _run_repeatedly(root: Path, target: Path) -> dict[str, Any]:
@@ -444,7 +514,11 @@ def _run_pytest_once(
 
 
 def _run_node_once(
-    root: Path, target: Path, timeout_s: int, zone: str | None = None
+    root: Path,
+    target: Path,
+    timeout_s: int,
+    zone: str | None = None,
+    older: node.OlderVersion | None = None,
 ) -> tuple[RunOutcome, str]:
     """One run with the project's own runner, config file and time zone (`zone` overrides it)."""
     package = node.test_package(root, target)
@@ -466,16 +540,14 @@ def _run_node_once(
     args = [*flags, entry, *node.test_arguments(fw, relpath, node.test_config(package, fw))]
     zone = zone or node.project_zone(package) or node.project_zone(root)
     env = {"TZ": zone} if zone else {}
-    done = _node_exec(root, package, args, timeout_s, env=env)
+    done = _node_exec(root, package, args, timeout_s, env=env, older=older)
     if isinstance(done, tuple):
         return done
     output = done.stdout + "\n" + done.stderr
     outcome = RunOutcome(node.classify(done.returncode, output))
     builds = _builds(root, package, node.owning_package(root, target))
     if outcome in (RunOutcome.INVALID, RunOutcome.ERROR) and builds and CANNOT_FIND.search(output):
-        built = _node_exec(
-            root, package, args, timeout_s, build_first=True, env=env, build_dirs=builds
-        )
+        built = _node_exec(root, package, args, timeout_s, True, env, builds, older=older)
         if isinstance(built, tuple):
             return built
         done = built
@@ -563,21 +635,31 @@ def _node_exec(
     build_first: bool = False,
     env: dict[str, str] | None = None,
     build_dirs: Sequence[str] = (".",),
+    older: node.OlderVersion | None = None,
 ) -> subprocess.CompletedProcess[str] | tuple[RunOutcome, str]:
     """Run `node <args>` from `cwd` in the sandbox, with `env` added; a timeout comes back as an
-    outcome."""
+    outcome. With `older`, the run uses that older framework in place of the checkout's own: in a
+    copy of the checkout, as every Docker run is, so the checkout itself never changes."""
     settings = get_settings()
     inner = (
         _build_then(node_binary(root), args, build_dirs)
         if build_first
         else [node_binary(root), *args]
     )
+    env = dict(env or {})
+    if older is not None:
+        env |= {"OVERRIDE": str(older.path), "OVERRIDE_NAMES": " ".join(older.packages)}
     name = None
+    copy = None
+    subdir = str(cwd.relative_to(root)) if cwd != root else "."
     if settings.sandbox == "docker":
         name = container_name()
-        subdir = str(cwd.relative_to(root)) if cwd != root else "."
         command = node_docker_command(root, inner, settings, name, timeout_s, subdir, env)
         host_timeout = timeout_s + HOST_TIMEOUT_GRACE_S
+    elif older is not None:
+        copy = tempfile.mkdtemp(prefix="issue-repro-older-")
+        env |= {"W": copy, "CHECKOUT": str(root), "SUBDIR": subdir}
+        command, host_timeout = ["sh", "-c", NODE_RUN_SCRIPT, "sh", *inner], timeout_s
     else:
         command, host_timeout = inner, timeout_s
     try:
@@ -588,7 +670,7 @@ def _node_exec(
             capture_output=True,
             text=True,
             timeout=host_timeout,
-            env={**node_test_env(), **(env or {})},
+            env={**node_test_env(), **env},
         )
     except subprocess.TimeoutExpired as exc:
         partial = exc.stdout or ""
@@ -597,6 +679,9 @@ def _node_exec(
         if name:
             partial += _remove_container(name)
         return RunOutcome.TIMEOUT, partial + f"\n[timed out after {host_timeout}s]"
+    finally:
+        if copy is not None:
+            shutil.rmtree(copy, ignore_errors=True)
     if name and done.returncode in TIMEOUT_EXIT_CODES:
         output = done.stdout + "\n" + done.stderr
         return RunOutcome.TIMEOUT, output + f"\n[timed out after {timeout_s}s in the sandbox]"

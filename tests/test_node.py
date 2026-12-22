@@ -13,7 +13,12 @@ from issue_to_repro.config import Settings
 from issue_to_repro.retrieval.chunking import chunk_checkout
 from issue_to_repro.tools import node
 from issue_to_repro.tools.code_search import search_code
-from issue_to_repro.tools.isolation import NODE_MARKER, node_binary, node_docker_command
+from issue_to_repro.tools.isolation import (
+    NODE_MARKER,
+    NODE_RUN_SCRIPT,
+    node_binary,
+    node_docker_command,
+)
 from issue_to_repro.tools.sandbox import run_reproduction
 
 
@@ -591,6 +596,13 @@ def test_fix_check_removes_a_file_the_fix_deletes(tmp_path, monkeypatch):
     assert runner.check_against_fix(root, case, "issue-repro-1.test.ts") == ["passed"]
     assert seen == [(False, "fixed\n")]
     assert (root / "old.ts").read_text() == "old\n"  # the base is restored
+    # jotai#1668: with the fix it passes on React 18 but fails on 17, which the CI also runs.
+    on_older: list[str] = []
+    monkeypatch.setattr(node, "older_version", lambda r: "React 17")
+    monkeypatch.setattr(runner, "rerun_on_older", lambda r, t: on_older.append(t) or ["failed"])
+    runs = runner.check_against_fix(root, case, "issue-repro-1.test.ts")
+    assert runs == ["passed", runner.FAILS_ON_OLDER] and runner.fix_verdict(runs) is False
+    assert on_older == ["issue-repro-1.test.ts"]
 
 
 def test_setup_note_offers_an_existing_test_s_imports(tmp_path):
@@ -756,7 +768,9 @@ def test_a_test_that_cannot_load_the_unbuilt_package_runs_again_after_the_build(
     target.write_text("import { x } from '../'\n")
     calls: list[bool] = []
 
-    def fake_exec(root_, cwd, args, timeout_s, build_first=False, env=None, build_dirs=(".",)):
+    def fake_exec(
+        root_, cwd, args, timeout_s, build_first=False, env=None, build_dirs=(".",), older=None
+    ):
         calls.append(build_first)
         out = (
             "failed: x" if build_first else "Cannot find module '../' from 'issue-repro-1.spec.js'"
@@ -862,3 +876,83 @@ def test_older_framework_versions_from_the_ci_matrix(tmp_path):
     assert node.older_ci_versions(root)["preact"] == [8]
     assert node.older_ci_versions(_package(tmp_path / "none", {})) == {}
     assert node.older_versions_note(_package(tmp_path / "none2", {})) is None
+
+
+def _jotai_on_react_18(tmp_path: Path, testing_library: str = "14.0.0") -> Path:
+    root = _package(tmp_path / "j", {"name": "jotai"})
+    _package(root / "node_modules" / "react", {"version": "18.2.0"})
+    _package(root / "node_modules" / "react-dom", {"version": "18.2.0"})
+    _package(root / "node_modules" / "@testing-library" / "react", {"version": testing_library})
+    _package(root / "node_modules" / "@testing-library" / "dom", {"version": "9.0.0"})
+    workflows = root / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "versions.yml").write_text(
+        "jobs:\n  test:\n    strategy:\n      matrix:\n        react:\n          - 16.14.0\n"
+        "          - 17.0.0\n          - 18.2.0\n"
+    )
+    return root
+
+
+def test_the_older_react_the_ci_covers_is_installed_beside_the_checkout(tmp_path):
+    # jotai#1668: CI runs React 16, 17 and 18. 16 needs the sources patched, so 17 is used.
+    root = _jotai_on_react_18(tmp_path)
+    assert node.older_target(root) == ("react", 17)
+    assert node.older_specs(root, "react", 17) == [
+        "react@17",
+        "react-dom@17",
+        "@testing-library/react@12",
+    ]
+    assert node.older_version(root) is None  # not installed yet
+
+    calls: list[tuple[list[str], Path]] = []
+
+    def fake_npm(command, env, cwd):
+        calls.append((command, cwd))
+        for name, version in (("react", "17.0.2"), ("react-dom", "17.0.2")):
+            _package(cwd / "node_modules" / name, {"version": version})
+        _package(cwd / "node_modules" / "@testing-library" / "react", {"version": "12.1.5"})
+
+    node_env.install_older(root, fake_npm, "/bin")
+    folder = root / node.OLDER_DIR / "react-17"
+    assert calls and calls[0][1] == folder and "--no-save" in calls[0][0]
+    older = node.older_version(root)
+    assert older is not None and older.label == "React 17" and older.path == folder
+    assert older.packages == ("react", "react-dom", "@testing-library/react")
+
+    def failing_npm(command, env, cwd):
+        raise subprocess.CalledProcessError(1, command)
+
+    shutil.rmtree(folder)
+    node_env.install_older(root, failing_npm, "/bin")  # best effort: nothing left behind
+    assert not folder.exists() and node.older_version(root) is None
+    # Testing Library 12 already supports React 17; a project without CI versions gets nothing.
+    assert node.older_specs(_jotai_on_react_18(tmp_path / "t", "12.1.4"), "react", 17)[-1] == (
+        "react-dom@17"
+    )
+    assert node.older_target(_package(tmp_path / "none", {})) is None
+
+
+def test_the_run_script_swaps_in_the_older_packages_only_in_its_copy(tmp_path):
+    root = _jotai_on_react_18(tmp_path)
+    older = root / node.OLDER_DIR / "react-17"
+    _package(older / "node_modules" / "react", {"version": "17.0.2"})
+    _package(older / "node_modules" / "@testing-library" / "react", {"version": "12.1.5"})
+    copy = tmp_path / "w"
+    read = "node_modules/react/package.json node_modules/@testing-library/react/package.json"
+    done = subprocess.run(
+        ["sh", "-c", NODE_RUN_SCRIPT, "sh", "sh", "-c", f"cat {read} node_modules/@testing-library/dom/package.json"],
+        env={"PATH": "/usr/bin:/bin", "W": str(copy), "CHECKOUT": str(root), "SUBDIR": ".",
+             "OVERRIDE": str(older), "OVERRIDE_NAMES": "react @testing-library/react"},
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    versions = [
+        json.loads(part)["version"] for part in done.stdout.replace("}{", "}\n{").splitlines()
+    ]
+    assert versions == ["17.0.2", "12.1.5", "9.0.0"]  # Testing Library's dom stays the project's
+    # The checkout itself is untouched, and its older folder is not copied.
+    assert (
+        json.loads((root / "node_modules" / "react" / "package.json").read_text())["version"]
+        == "18.2.0"
+    )
+    assert (root / "node_modules" / "@testing-library" / "react").is_dir()
+    assert not (copy / node.OLDER_DIR).exists()

@@ -98,12 +98,24 @@ NODE_TMPFS = "/tmp:size=512m"
 # Node tools write caches next to the project (node_modules/.vite, a bundled config beside
 # vitest.config.ts), so the test runs in a writable copy in /tmp. The checkout stays a read-only
 # mount; node_modules entries are linked to it, not copied.
+# With OVERRIDE set (a folder holding an older framework, see node.OLDER_DIR), the packages named
+# in OVERRIDE_NAMES are linked from it instead, at the root and in the test's own package; a
+# linked scope folder (@testing-library) becomes a folder of links first, so only the one package
+# in it changes. W is the copy's folder: /tmp/w in the container, a temporary folder otherwise.
 NODE_RUN_SCRIPT = (
-    'set -u; w=/tmp/w; mkdir -p "$w/node_modules"; '
-    '(cd "$CHECKOUT" && tar --exclude=./node_modules --exclude=./.git -cf - .) | tar -C "$w" -xf -; '
+    'set -u; w="${W:-/tmp/w}"; mkdir -p "$w/node_modules"; '
+    '(cd "$CHECKOUT" && tar --exclude=./node_modules --exclude=./.git '
+    '--exclude=./.issue-repro-older -cf - .) | tar -C "$w" -xf -; '
     'for e in "$CHECKOUT"/node_modules/* "$CHECKOUT"/node_modules/.[!.]*; do '
     'case "$e" in */.vite|*/.vite-temp|*/.cache) continue;; esac; '
     '[ -e "$e" ] && ln -s "$e" "$w/node_modules/"; done; '
+    'if [ -n "${OVERRIDE:-}" ]; then '
+    'for d in "$w/node_modules" "$w/${SUBDIR:-.}/node_modules"; do [ -d "$d" ] || continue; '
+    "for n in $OVERRIDE_NAMES; do "
+    'case "$n" in @*/*) s="$d/${n%%/*}"; if [ -L "$s" ]; then t=$(readlink -f "$s"); '
+    'rm "$s"; mkdir "$s"; for c in "$t"/*; do ln -s "$c" "$s/"; done; fi;; esac; '
+    'if [ -e "$d/$n" ] || [ -L "$d/$n" ]; then rm -rf "${d:?}/${n:?}"; '
+    'ln -s "$OVERRIDE/node_modules/$n" "$d/$n"; fi; done; done; fi; '
     'cd "$w/${SUBDIR:-.}" && exec "$@"'
 )
 

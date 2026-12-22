@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Tests also run on the oldest framework version the project's CI covers.** When CI tests an
+  older React than the checkout has (jotai: 17 beside 18), setup installs it beside the checkout,
+  and a reproduced test runs there too, in a copy. A test that passes with the fix only on the
+  newer version is not confirmed by the fix check, and `try_fix` reports it to the reviewer;
+  a bug that shows only on the newer version (jotai#1235) is fine. On jotai#1668, #1235 and
+  #1330 this gives the human review's verdicts.
 - **From the human review of run 11** (17 correct as written, 3 small edits, 0 wrong):
   - when the project's CI also tests an older React, Vue, Svelte or Preact than the checkout has,
     the run says so and the reviewer rejects assertions that hold only on the newer one
