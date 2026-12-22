@@ -7,6 +7,8 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **The run page shows what a run cost.** The `/repro` summary gives the model cost (at most)
+  and the team's time; the comment posted on the issue does not.
 - **A trial on your own fixed issues** (`examples/issue-to-repro-trial.yml`,
   `.github/workflows/trial.yml`, `issue-to-repro trial plan|run`). The plan picks the repository's
   newest fixed issues and states the cost without any model call; the run needs a spending limit,
@@ -249,6 +251,12 @@ All notable changes are listed here. The format follows
   written; the verifier rejects mocked-internals tests.
 - Shadow targets: Flask and more-itertools added.
 - Ruff no longer formats `results/`: code blocks in run outputs must stay as produced.
+
+### Fixed
+- A Python project whose pytest `addopts` name a plugin its test environment lacks (`--cov`
+  without pytest-cov) no longer fails every test run: the run is repeated without just those
+  options, and the output says so. A project's `dev` dependency group is installed when it has no
+  test group. The first live `/repro` on this repository hit this.
 
 ## [0.5.0] - Phase 5: Observability
 

@@ -4,10 +4,13 @@ SECURITY: this executes the target repository's code on this machine. Until the 
 Cloud Run job sandbox lands, only point it at repositories you trust.
 """
 
+import configparser
 import json
 import os
 import re
+import shlex
 import subprocess
+import tomllib
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -236,14 +239,89 @@ def _check_other_zones(
 def _run_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str]:
     if node.is_node_checkout(root):
         return _run_node_once(root, target, timeout_s)
+    outcome, output = _run_pytest_once(root, target, timeout_s)
+    options = addopts_without(root, unrecognized_arguments(output))
+    if outcome is RunOutcome.ERROR and options is not None:
+        # The project's addopts name a plugin its test environment lacks (often --cov without
+        # pytest-cov): run again without just those options, and say so in the output.
+        outcome, output = _run_pytest_once(root, target, timeout_s, ["-o", f"addopts={options}"])
+        note = f"[ran with addopts={options!r}: the rest need a plugin that is not installed]"
+        output = f"{note}\n{output}"
+    return outcome, output
+
+
+# pytest's usage error for options it does not know, e.g. from addopts naming a missing plugin.
+_UNRECOGNIZED = re.compile(r"error: unrecognized arguments: (.+)")
+
+
+def unrecognized_arguments(output: str) -> list[str]:
+    found = _UNRECOGNIZED.search(output)
+    return shlex.split(found.group(1)) if found else []
+
+
+def project_addopts(root: Path) -> str | None:
+    """The addopts of the project's pytest configuration, in pytest's order of precedence."""
+    for name in ("pytest.ini", ".pytest.ini"):
+        path = root / name
+        if path.is_file():
+            return _ini_addopts(path, "pytest")
+    pyproject = root / "pyproject.toml"
+    if pyproject.is_file():
+        try:
+            data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError:
+            data = {}
+        options = data.get("tool", {}).get("pytest", {}).get("ini_options")
+        if isinstance(options, dict):
+            value = options.get("addopts")
+            return " ".join(value) if isinstance(value, list) else value
+    for name, section in (("tox.ini", "pytest"), ("setup.cfg", "tool:pytest")):
+        path = root / name
+        if path.is_file():
+            found = _ini_addopts(path, section)
+            if found is not None:
+                return found
+    return None
+
+
+def _ini_addopts(path: Path, section: str) -> str | None:
+    config = configparser.ConfigParser(interpolation=None)
+    try:
+        config.read(path, encoding="utf-8")
+    except configparser.Error:
+        return None
+    if config.has_option(section, "addopts"):
+        return " ".join(config.get(section, "addopts").split())
+    return None
+
+
+def addopts_without(root: Path, unknown: list[str]) -> str | None:
+    """The project's addopts minus the options pytest did not recognize, or None if none of
+    the unrecognized options come from addopts (then a rerun would fail the same way)."""
+    addopts = project_addopts(root)
+    if not unknown or not addopts:
+        return None
+    try:
+        tokens = shlex.split(addopts)
+    except ValueError:
+        return None
+    kept = [token for token in tokens if token not in unknown]
+    if len(kept) == len(tokens):
+        return None
+    return shlex.join(kept)
+
+
+def _run_pytest_once(
+    root: Path, target: Path, timeout_s: int, options: list[str] | None = None
+) -> tuple[RunOutcome, str]:
     settings = get_settings()
     if settings.sandbox == "docker":
         name = container_name()
-        command = docker_command(root, target, settings, name, timeout_s)
+        command = docker_command(root, target, settings, name, timeout_s, options)
         host_timeout = timeout_s + HOST_TIMEOUT_GRACE_S
     else:
         name = None
-        command = pytest_command(checkout_python(root), target)
+        command = pytest_command(checkout_python(root), target, options)
         host_timeout = timeout_s
     try:
         # check=False: a failing test is an expected outcome, classified below.

@@ -9,12 +9,13 @@ that file into the comment. Nothing reaches the issue until a maintainer asks fo
 
 import json
 import subprocess
+import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from .backtest.runner import MAX_REPORT_CHARS, AgentRun, issue_prompt
+from .backtest.runner import MAX_REPORT_CHARS, AgentRun, issue_prompt, run_cost
 from .config import Settings
 from .team import final_result
 
@@ -80,6 +81,10 @@ class ActionResult:
     report: str  # the maintainer's Markdown (team.render_report)
     stopped: str | None
     models: str
+    # Model cost of the run, every prompt token priced as uncached input (so at most this); None
+    # if a model had no known price. Seconds from the team's start to its report.
+    cost_usd: float | None = None
+    seconds: float | None = None
 
 
 def run_issue(
@@ -96,6 +101,7 @@ def run_issue(
         text=True,
     ).stdout.strip()
     ref = f"{request.repo}#{request.issue}"
+    started = time.monotonic()
     run = run_prompt(issue_prompt(ref, request.title, request.body, checkout), settings)
     result = final_result(run)
     return ActionResult(
@@ -110,6 +116,8 @@ def run_issue(
         report=run.final_text[:MAX_REPORT_CHARS],
         stopped=run.stopped,
         models=settings.models,
+        cost_usd=run_cost(run),
+        seconds=round(time.monotonic() - started, 1),
     )
 
 
@@ -129,6 +137,7 @@ def summary(result: dict[str, Any]) -> str:
             "",
             comment_text(result),
             "",
+            *spend_line(result),
             "---",
             (
                 f"Comment `/repro post` on #{result['issue']} to post this on the issue. "
@@ -136,6 +145,19 @@ def summary(result: dict[str, Any]) -> str:
             ),
         ]
     )
+
+
+def spend_line(result: dict[str, Any]) -> list[str]:
+    """What the run cost the repository, for the run page only (never posted on the issue)."""
+    cost, seconds = result.get("cost_usd"), result.get("seconds")
+    if cost is None and seconds is None:
+        return []
+    parts = []
+    if cost is not None:
+        parts.append(f"model cost ${cost:.2f} at most")
+    if seconds is not None:
+        parts.append(f"{int(seconds // 60)} min {int(seconds % 60):02d} s")
+    return [f"**This run:** {', '.join(parts)}.", ""]
 
 
 def comment_text(result: dict[str, Any]) -> str:

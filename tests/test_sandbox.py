@@ -4,9 +4,12 @@ from issue_to_repro.tools import run_reproduction_tool
 from issue_to_repro.tools.sandbox import (
     RunOutcome,
     Verdict,
+    addopts_without,
     classify_run,
     combine,
+    project_addopts,
     run_reproduction,
+    unrecognized_arguments,
 )
 
 FAILING = "from demo import add\n\ndef test_add():\n    assert add(2, 2) == 4\n"
@@ -105,3 +108,41 @@ def test_timeout_is_an_error_not_a_reproduction(workspace, monkeypatch):
     assert result["verdict"] == "error"
     assert result["runs"] == ["timeout"]
     assert "timed out after 1s" in result["last_output_tail"]
+
+
+def test_addopts_naming_a_missing_plugin_are_dropped_for_a_rerun(workspace):
+    (workspace / "pyproject.toml").write_text(
+        "[tool.pytest.ini_options]\naddopts = \"--no-such-plugin-flag -m 'not slow'\"\n"
+    )
+    result = run_reproduction(str(workspace), "test_issue_repro_5.py", FAILING)
+    assert result["verdict"] == "reproduced", result["last_output_tail"]
+    assert "the rest need a plugin that is not installed" in result["last_output_tail"]
+
+
+def test_project_addopts_and_what_is_left_of_them(tmp_path):
+    assert project_addopts(tmp_path) is None
+    assert addopts_without(tmp_path, ["--cov"]) is None
+    (tmp_path / "setup.cfg").write_text("[tool:pytest]\naddopts = --cov\n  -ra\n")
+    assert project_addopts(tmp_path) == "--cov -ra"
+    (tmp_path / "tox.ini").write_text("[pytest]\naddopts = --strict-markers\n")
+    assert project_addopts(tmp_path) == "--strict-markers"
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\naddopts = ["--cov", "--cov-report=term", "-ra"]\n'
+    )
+    assert project_addopts(tmp_path) == "--cov --cov-report=term -ra"
+    assert addopts_without(tmp_path, ["--cov", "--cov-report=term"]) == "-ra"
+    assert addopts_without(tmp_path, ["--other"]) is None  # not from addopts: no rerun
+    (tmp_path / "pytest.ini").write_text("[pytest]\naddopts = --cov 'unclosed\n")
+    assert project_addopts(tmp_path) == "--cov 'unclosed"
+    assert addopts_without(tmp_path, ["--cov"]) is None
+    (tmp_path / "pytest.ini").write_text("[pytest]\nminversion = 6\n")
+    assert project_addopts(tmp_path) is None
+    (tmp_path / "pytest.ini").write_text("not an ini file")
+    assert project_addopts(tmp_path) is None
+    assert unrecognized_arguments(
+        "x\nerror: unrecognized arguments: --cov --cov-report=term\n"
+    ) == [
+        "--cov",
+        "--cov-report=term",
+    ]
+    assert unrecognized_arguments("all good") == []

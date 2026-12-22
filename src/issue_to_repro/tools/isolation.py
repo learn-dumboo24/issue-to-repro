@@ -20,8 +20,8 @@ TIMEOUT_EXIT_CODES = {124, 137}  # coreutils `timeout`: timed out / killed after
 HOST_TIMEOUT_GRACE_S = 30  # covers container start-up and image checks
 
 
-def pytest_command(python: str, target: Path) -> list[str]:
-    return [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(target)]
+def pytest_command(python: str, target: Path, options: list[str] | None = None) -> list[str]:
+    return [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", *(options or []), str(target)]
 
 
 def checkout_python(root: Path) -> str:
@@ -35,7 +35,12 @@ def container_name() -> str:
 
 
 def docker_command(
-    root: Path, target: Path, settings: Settings, name: str, timeout_s: int
+    root: Path,
+    target: Path,
+    settings: Settings,
+    name: str,
+    timeout_s: int,
+    options: list[str] | None = None,
 ) -> list[str]:
     """`docker run` for one test run; `root` must have a .venv built on the standalone Python."""
     python_dir = str(Path(settings.python_install_dir).resolve())
@@ -45,7 +50,7 @@ def docker_command(
             f"{root} has no virtualenv built on the standalone Python in {python_dir}; "
             "prepare the checkout with SANDBOX=docker"
         )
-    inner = pytest_command(str(root / ".venv" / "bin" / "python"), target)
+    inner = pytest_command(str(root / ".venv" / "bin" / "python"), target, options)
     return [
         "docker",
         "run",

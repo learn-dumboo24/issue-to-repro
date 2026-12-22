@@ -65,6 +65,7 @@ def checkout(workspace):
 def fake_run(code=FAILING, accepted=True, report="**REPRODUCED:** add subtracts."):
     def run(prompt, settings):
         agent_run = AgentRun(final_text=report, accepted=accepted, triage={"label": "bug"})
+        agent_run.cost_usd = 0.4123
         if code is not None:  # what run_reproduction returns for a test that fails every run
             result = {
                 "verdict": "reproduced",
@@ -110,6 +111,8 @@ def test_summary_and_comment(checkout, tmp_path):
     stored = action.load_result(path, "o/r", 7)
     summary = action.summary(stored)
     assert summary.startswith("## issue-to-repro on #7: a verified failing test")
+    assert "**This run:** model cost $0.41 at most, 0 min 0" in summary
+    assert "This run" not in action.comment_body(stored, "maint")
     assert "Nothing has been posted." in summary
     body = action.comment_body(stored, "maint")
     assert body.startswith("**REPRODUCED:** add subtracts.")
@@ -127,6 +130,10 @@ def test_a_run_that_stopped_still_says_so():
     text = action.comment_text({"report": "", "stopped": "budget"})
     assert text == "**NOT REPRODUCED:** the agents stopped before writing a report (budget)."
     assert "no verified test" in action.summary({"issue": 3, "verified": False, "report": "x"})
+    assert action.spend_line({"cost_usd": None, "seconds": 125.0}) == [
+        "**This run:** 2 min 05 s.",
+        "",
+    ]
 
 
 def test_cli_check_and_comment(checkout, tmp_path, capsys):

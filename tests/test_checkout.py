@@ -81,6 +81,15 @@ def test_install_plans(tmp_path):
     assert install_plans(tmp_path)[0] == ([], ["coverage", "freezegun", "pytest>=8", "pytest"])
 
 
+def test_a_dev_group_is_used_when_there_is_no_test_group(tmp_path):
+    (tmp_path / "pyproject.toml").write_text('[dependency-groups]\ndev = ["pytest-cov", "ruff"]\n')
+    assert install_plans(tmp_path)[0] == ([], ["pytest-cov", "ruff", "pytest"])
+    (tmp_path / "pyproject.toml").write_text(
+        '[dependency-groups]\ndev = ["ruff"]\ntest = ["pytest-cov"]\n'
+    )
+    assert install_plans(tmp_path)[0] == ([], ["pytest-cov", "pytest"])
+
+
 def test_install_plans_find_extras_and_poetry(tmp_path):
     (tmp_path / "pyproject.toml").write_text(
         '[project.optional-dependencies]\ntests = ["hypothesis"]\ndocs = ["sphinx"]\n'
