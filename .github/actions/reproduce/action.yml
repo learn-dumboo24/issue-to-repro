@@ -1,0 +1,41 @@
+name: Run issue-to-repro on one issue
+description: >
+  The steps shared by /repro (repro.yml) and its rehearsal (rehearse.yml): install the tool,
+  pull the sandbox image, run the team in the Docker sandbox and write the run page's summary.
+  Expects the tool checked out at .issue-to-repro, the target at workspace/target and uv set up.
+  The model settings and ANTHROPIC_API_KEY come from the calling step's env.
+inputs:
+  event:
+    description: The /repro issue_comment event file
+    required: true
+  rehearse:
+    description: A rehearsal script (canned model replies, no key, no cost); empty for a live run
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Install issue-to-repro
+      shell: bash
+      run: uv sync --frozen --project .issue-to-repro
+    - name: Pull the sandbox image
+      shell: bash
+      run: docker pull -q mirror.gcr.io/library/debian:bookworm-slim
+    - name: Run the agent team
+      shell: bash
+      env:
+        SANDBOX: docker
+        WORKSPACE_ROOT: workspace
+        PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
+        NODE_INSTALL_DIR: ${{ runner.temp }}/node
+        PYTHONDONTWRITEBYTECODE: "1"
+        EVENT: ${{ inputs.event }}
+        REHEARSE: ${{ inputs.rehearse }}
+      run: |
+        extra=()
+        if [ -n "$REHEARSE" ]; then extra=(--rehearse "$REHEARSE"); fi
+        status=0
+        uv run --frozen --project .issue-to-repro issue-to-repro action run \
+          --event "$EVENT" --checkout workspace/target --out repro-out "${extra[@]}" || status=$?
+        if [ -f repro-out/summary.md ]; then cat repro-out/summary.md >> "$GITHUB_STEP_SUMMARY"; fi
+        exit "$status"

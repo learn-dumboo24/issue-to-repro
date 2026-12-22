@@ -1,0 +1,19 @@
+{
+ "action": "created",
+ "issue": {
+  "number": 41,
+  "title": "backtest prepare reports a case as ready after its checkout is deleted",
+  "body": "`backtest prepare` says a case is ready when its checkout no longer exists.\n\nIf a case directory already has a `case.json` with a `checkout` path, `prepare` keeps it as it is, without checking that the checkout is still on disk. After the checkouts are deleted (for example to free disk space) and `prepare` is run again for the same issues, every case is reported as ready, but the agents' tool calls then fail because `repo_dir` points at a directory that is gone.\n\nSteps:\n\n```python\nimport json\nfrom pathlib import Path\n\nfrom issue_to_repro.backtest import agent_eval\nfrom issue_to_repro.backtest.dataset import Case\n\ncase = Case(\n    repo=\"o/r\", issue_number=1, issue_title=\"t\", issue_body=\"b\", issue_labels=(),\n    issue_url=\"https://github.com/o/r/issues/1\", issue_created_at=\"2026-01-01T00:00:00Z\",\n    fix_commit=\"b\" * 40, base_commit=\"a\" * 40, committed_at=\"2026-01-02T00:00:00Z\",\n    fix_subject=\"fix\", source_files=(\"x.py\",), test_files=(),\n)\neval_dir = Path(\"eval\")\ncase_dir = eval_dir / agent_eval.case_slug(case)\ncase_dir.mkdir(parents=True)\n(case_dir / \"case.json\").write_text(json.dumps(\n    {\"case_id\": case.case_id, \"case_dir\": str(case_dir), \"checkout\": \"/tmp/deleted-checkout\"}\n))\nprint(agent_eval.prepare([case], \"/no/source\", eval_dir, \"workspace\"))\n```\n\nActual: the row still has `\"checkout\": \"/tmp/deleted-checkout\"` and no `setup_error`, so the case counts as ready.\n\nExpected: a case whose checkout is missing is prepared again (or at least reported as a setup error), so it is never handed to the agents without a checkout.\n"
+ },
+ "comment": {
+  "id": 1,
+  "body": "/repro",
+  "user": {
+   "login": "rehearsal"
+  },
+  "author_association": "OWNER"
+ },
+ "repository": {
+  "full_name": "learn-dumboo24/issue-to-repro"
+ }
+}

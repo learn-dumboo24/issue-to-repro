@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A rehearsal of `/repro` in CI** (`.github/workflows/rehearse.yml`). It runs /repro's own steps
+  (now shared in `.github/actions/reproduce`) on #41 of this repository, luxon#728 and zod#6200
+  with canned model replies sent through the real SDK code: the install, the Docker sandbox and
+  the run page are real, and a hand-written failing test must come out verified. No key, no cost.
 - **The run page shows what a run cost.** The `/repro` summary gives the model cost (at most)
   and the team's time; the comment posted on the issue does not.
 - **A trial on your own fixed issues** (`examples/issue-to-repro-trial.yml`,

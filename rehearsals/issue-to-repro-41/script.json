@@ -1,0 +1,23 @@
+{
+ "triage": {
+  "label": "bug",
+  "evidence": "the issue's own steps",
+  "summary": "prepare keeps a stored case whose checkout is gone",
+  "locations": [
+   "src/issue_to_repro/backtest/agent_eval.py:49-53"
+  ],
+  "missing": ""
+ },
+ "test_path": "tests/test_issue_repro_41.py",
+ "test_file": "test_issue_repro_41.py",
+ "report": {
+  "outcome": "reproduced",
+  "headline": "prepare reports a case as ready after its checkout is deleted.",
+  "locations": [
+   "src/issue_to_repro/backtest/agent_eval.py:49-53"
+  ],
+  "tried": "",
+  "missing": [],
+  "questions": []
+ }
+}

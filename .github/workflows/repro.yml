@@ -106,26 +106,16 @@ jobs:
           path: .issue-to-repro
           persist-credentials: false
       - uses: astral-sh/setup-uv@v10.3.3
-      - name: Install issue-to-repro
-        run: uv sync --frozen --project .issue-to-repro
-      - name: Pull the sandbox image
-        run: docker pull -q mirror.gcr.io/library/debian:bookworm-slim
       - name: Run the agent team
+        uses: ./.issue-to-repro/.github/actions/reproduce
         env:
-          SANDBOX: docker
-          WORKSPACE_ROOT: workspace
-          PYTHON_INSTALL_DIR: ${{ runner.temp }}/uv-python
-          NODE_INSTALL_DIR: ${{ runner.temp }}/node
-          PYTHONDONTWRITEBYTECODE: "1"
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TRIAGER_MODEL: ${{ inputs.triager_model }}
           REPORTER_MODEL: ${{ inputs.triager_model }}
           REPRODUCER_MODEL: ${{ inputs.reproducer_model }}
           REVIEWER_MODEL: ${{ inputs.reproducer_model }}
-        run: |
-          uv run --frozen --project .issue-to-repro issue-to-repro action run \
-            --event "$GITHUB_EVENT_PATH" --checkout workspace/target --out repro-out
-          cat repro-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+        with:
+          event: ${{ github.event_path }}
       - uses: actions/upload-artifact@v7
         with:
           name: issue-to-repro-${{ github.event.issue.number }}

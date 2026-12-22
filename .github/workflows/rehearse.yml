@@ -1,0 +1,54 @@
+name: Rehearse /repro
+
+# Runs /repro's own steps (.github/actions/reproduce) on real issues with canned model replies:
+# the install, the Docker sandbox, the SDK's streaming code and the run page are all real; only
+# the Claude API is replaced (src/issue_to_repro/rehearsal.py). No key, no cost, nothing posted.
+# Each rehearsal passes only if its hand-written test fails in the sandbox and is reported as a
+# verified failing test.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rehearse:
+    name: Rehearse ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # This repository's own open bug; pytest with --cov in addopts.
+          - name: issue-to-repro-41
+            repository: learn-dumboo24/issue-to-repro
+            ref: 986030f09660d38047e8bc150ec1d77677e1c869
+          # jest run through an npm script that sets TZ and a config file.
+          - name: luxon-728
+            repository: moment/luxon
+            ref: 377ee81d771cd5c479bec887a8bd6e412e2394b3
+          # pnpm monorepo, vitest, a test deep inside one package.
+          - name: zod-6200
+            repository: colinhacks/zod
+            ref: 784e5c264284a9424dc7ebdf538ad7bde0c77e4c
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ matrix.repository }}
+          ref: ${{ matrix.ref }}
+          path: workspace/target
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: .issue-to-repro
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.3.3
+      - name: Run the agent team
+        uses: ./.issue-to-repro/.github/actions/reproduce
+        with:
+          event: .issue-to-repro/rehearsals/${{ matrix.name }}/event.json
+          rehearse: .issue-to-repro/rehearsals/${{ matrix.name }}/script.json

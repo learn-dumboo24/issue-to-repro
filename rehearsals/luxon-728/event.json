@@ -1,0 +1,19 @@
+{
+ "action": "created",
+ "issue": {
+  "number": 728,
+  "title": "Settings.throwOnInvalid = true breaks Interval.fromISO for <start>/<duration> ISO input",
+  "body": "When ```Settings.throwOnInvalid = true``` is set the following code in Interval.js static fromISO\r\n```js\r\nconst start = DateTime.fromISO(s, opts),\r\n        end = DateTime.fromISO(e, opts);\r\n```\r\n\r\nthrows which means that the subsequent handling of duration ISO is never reached.\r\n\r\nReproduction:\r\n```js\r\nSettings.throwOnInvalid = true\r\nconst interval = Interval.fromISO('2020-06-22T17:30:00.000+02:00/PT5H30M')\r\n```\r\nThrows:\r\n```\r\nInvalidDateTimeError: Invalid DateTime: unparsable: the input \"PT5H30M\" can't be parsed as ISO 8601\r\n```"
+ },
+ "comment": {
+  "id": 1,
+  "body": "/repro",
+  "user": {
+   "login": "rehearsal"
+  },
+  "author_association": "OWNER"
+ },
+ "repository": {
+  "full_name": "moment/luxon"
+ }
+}
