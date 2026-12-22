@@ -608,6 +608,15 @@ def _ts_jest_load(errors: str, name: str = "/w/__tests__/issue-repro-1.test.ts")
             "invalid",
         ),
         ("    __tests__/issue-repro-1.test.ts:3:1 - error TS1005: ';' expected.", "invalid"),
+        # a test runner global the test never declares: how the test is written, not the bug
+        (
+            "    __tests__/issue-repro-1.test.ts:2:5 - error TS2304: Cannot find name 'expect'.",
+            "invalid",
+        ),
+        (
+            "    __tests__/issue-repro-1.test.ts:2:1 - error TS2582: Cannot find name 'it'.",
+            "invalid",
+        ),
         ("    src/index.ts:3:1 - error TS2322: Type 'a' is not assignable to type 'b'.", "invalid"),
         ("    no located errors here", "invalid"),
     ],

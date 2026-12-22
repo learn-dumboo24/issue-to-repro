@@ -54,7 +54,7 @@ def _dependencies(data: dict[str, Any]) -> dict[str, Any]:
 SCRIPT_CALL = re.compile(
     r"\b(?:npm|pnpm)\s+(?:run(?:-script)?\s+)?['\"]?([\w:.\-/]+)|\byarn\s+(?:run\s+)?['\"]?([\w:.\-/]+)"
 )
-FRAMEWORK_CALL = re.compile(r"(?:^|[\s/])(vitest|jest)(?=\s|$)")
+FRAMEWORK_CALL = re.compile(r"(?:^|[\s/(])(vitest|jest)(?=[\s)'\"]|$)")
 CONFIG_FLAG = re.compile(r"(?:--config(?:=|\s+)|(?:^|\s)-c\s+)(['\"]?)([^\s'\"]+)\1")
 SCRIPT_SEPARATOR = re.compile(r"&&|\|\||;")
 MAX_SCRIPTS = 8
@@ -99,6 +99,27 @@ def script_command(package_dir: Path) -> TestCommand | None:
             config = flag.group(2) if flag and (package_dir / flag.group(2)).is_file() else None
             return TestCommand(Framework(call.group(1)), config, segment.strip())
     return None
+
+
+# Node's own flags in the project's test command: `node --experimental-vm-modules ...` (also as
+# `yarn node`) or NODE_OPTIONS='...'. Only flags of this shape are passed on.
+NODE_CALL_FLAGS = re.compile(r"\bnode((?:\s+--[a-z][\w-]*(?:=[\w.:/@-]+)?)+)")
+NODE_OPTIONS_SETTING = re.compile(r"""\bNODE_OPTIONS\s*=\s*(['"]?)([^'"&|;]+)\1""")
+NODE_FLAG = re.compile(r"--[a-z][\w-]*(?:=[\w.:/@-]+)?")
+
+
+def node_flags(package_dir: Path) -> list[str]:
+    """The Node flags the project's `test` script starts its runner with (jotai#1812 needs
+    --experimental-vm-modules for jest to load ESM)."""
+    flags: list[str] = []
+    for command in test_script_chain(package_dir):
+        found = [m.group(1) for m in NODE_CALL_FLAGS.finditer(command)]
+        found += [m.group(2) for m in NODE_OPTIONS_SETTING.finditer(command)]
+        for text in found:
+            for flag in text.split():
+                if NODE_FLAG.fullmatch(flag) and flag not in flags:
+                    flags.append(flag)
+    return flags
 
 
 def framework(root: Path) -> Framework | None:
@@ -410,7 +431,9 @@ def test_arguments(fw: Framework, relpath: str, config: str | None = None) -> li
         "--runTestsByPath",
         relpath,
         "--watchman=false",
-        "--cacheDirectory=/tmp/issue-repro-jest-cache",
+        # No cache: ts-jest does not check a cached file again, so a run after the fix could
+        # reuse what a run before it compiled (zod#1246).
+        "--no-cache",
         "--colors=false",
     ]
 
@@ -470,7 +493,10 @@ def _tally(report: dict[str, Any]) -> tuple[int, int, int]:
 
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 TS_JEST_ERROR = re.compile(r"^(?P<path>\S+?):(?P<line>\d+):(?P<col>\d+) - error (?P<code>TS\d+): ")
-NOT_THE_BUG_CODES = frozenset({"TS2307"})  # a module the test imports does not exist
+# Errors in how the test is written, never the bug: a module that does not exist (TS2307), and a
+# name the test uses but never declares, such as jest's `expect` without its types (TS2304,
+# TS2582, TS2593; seen on jotai#1812's checkout).
+NOT_THE_BUG_CODES = frozenset({"TS2307", "TS2304", "TS2582", "TS2593"})
 
 
 def _type_error_load(suite: dict[str, Any]) -> bool:

@@ -223,3 +223,28 @@ def test_a_date_test_that_depends_on_the_zone_is_flaky(workspace, monkeypatch):
     assert tokyo["runs"][0] == "failed" and tokyo["runs"][-1] == "passed"
     assert tokyo["verdict"] == "flaky"
     assert "Asia/Tokyo" in tokyo["note"]
+
+
+def test_node_flags_from_the_test_script(tmp_path):
+    # jotai#1812: jest needs --experimental-vm-modules to load the project's ESM.
+    jotai = package(
+        tmp_path / "jotai",
+        scripts={"test": "yarn node --experimental-vm-modules $(yarn bin jest)"},
+        deps={"jest": "^29"},
+    )
+    assert node.node_flags(jotai) == ["--experimental-vm-modules"]
+    command = node.script_command(jotai)
+    assert command is not None and command.framework is node.Framework.JEST
+    options = package(
+        tmp_path / "o",
+        scripts={"test": "cross-env NODE_OPTIONS='--max-old-space-size=4096 --no-warnings' jest"},
+        deps={"jest": "^29"},
+    )
+    assert node.node_flags(options) == ["--max-old-space-size=4096", "--no-warnings"]
+    odd = package(
+        tmp_path / "x", scripts={"test": "NODE_OPTIONS='$(rm -rf ~)' node ./x.js"}, deps={}
+    )
+    assert node.node_flags(odd) == []  # only plain flags are passed on
+    assert node.node_flags(package(tmp_path / "n", scripts={"test": "jest"}, deps={})) == []
+    jest_args = node.test_arguments(node.Framework.JEST, "t.test.ts")
+    assert "--no-cache" in jest_args  # zod#1246: no jest cache shared between runs

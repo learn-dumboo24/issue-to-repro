@@ -110,6 +110,8 @@ class Team:
         self.run = AgentRun()
         # What the triager searched and read, handed to the reproducer (agents.code_already_read).
         self.triage_reads: list[tuple[str, dict[str, Any], str]] = []
+        # Rejected rounds, shown to later reviewers (agents.earlier_reviews).
+        self.rejected: list[dict[str, Any]] = []
 
     # --- one model call -------------------------------------------------------------------
     def call(
@@ -317,6 +319,7 @@ class Team:
                 self.run.accepted = bool(review["accept"])
                 if self.run.accepted:
                     return outcome
+                self.rejected.append({"test_code": last["result"].get("test_code", ""), **review})
                 feedback = (
                     f"The reviewer rejected the test: {review['reason']}\nFix: {review['fix']}"
                 )
@@ -330,6 +333,7 @@ class Team:
             f"```{report.code_language(attempt['test_path'])}\n{attempt.get('test_code', '')}\n```\n\n"
             f"Sandbox verdict: {attempt['verdict']} (runs: {', '.join(attempt['runs'])}).\n"
             f"Output of the last run:\n```\n{attempt.get('last_output_tail', '')}\n```"
+            + agents.earlier_reviews(self.rejected)
         )
         messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
         with agent_span("reviewer"):

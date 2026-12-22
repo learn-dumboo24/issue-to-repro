@@ -405,7 +405,8 @@ def _run_node_once(
         return RunOutcome.INVALID, wrong
     entry = os.path.relpath(node.framework_entry(package, fw, root), package)
     relpath = str(target.relative_to(package))
-    args = [entry, *node.test_arguments(fw, relpath, node.test_config(package, fw))]
+    flags = node.node_flags(package) or node.node_flags(root)
+    args = [*flags, entry, *node.test_arguments(fw, relpath, node.test_config(package, fw))]
     zone = zone or node.project_zone(package) or node.project_zone(root)
     env = {"TZ": zone} if zone else {}
     done = _node_exec(root, package, args, timeout_s, env=env)

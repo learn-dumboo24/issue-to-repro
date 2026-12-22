@@ -288,6 +288,25 @@ SUBMIT_REPORT: dict[str, Any] = {
 TRIAGER_TOOLS = ["find_code", "search_code", "read_file"]
 
 
+def earlier_reviews(rounds: list[dict[str, Any]]) -> str:
+    """What earlier reviewers asked for in this issue, so a reviewer does not undo it (jotai#568:
+    round 1 asked for a storage that throws, round 2 for the reporter's null again, and the
+    dropped test was the right one)."""
+    if not rounds:
+        return ""
+    parts = [
+        (
+            "\n\nEarlier rounds on this issue (reviewers before you rejected these tests). Do not ask "
+            "for a change that undoes what an earlier review asked for, unless that request was wrong; "
+            "if it was, say so in your reason."
+        )
+    ]
+    for number, r in enumerate(rounds, 1):
+        test = f"\nTest:\n```\n{r['test_code']}\n```" if r.get("test_code") else ""
+        parts.append(f"\nRound {number}: {r['reason']}\nFix asked for: {r['fix']}{test}")
+    return "\n".join(parts)
+
+
 def code_already_read(reads: list[tuple[str, dict[str, Any], str]]) -> str:
     """The triager's search and read results, handed to the reproducer so it need not repeat them.
 
