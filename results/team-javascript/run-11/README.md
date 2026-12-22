@@ -79,8 +79,8 @@ The 10 issues triaged as not a bug are nine feature requests and one question.
 ## Recheck and near-copies
 
 All 37 claimed tests ran a second time after scoring, before and after the real fix, with the
-project's own command, config and time zone. **The 34 tests confirmed at that point
-held and the three misses still missed** ([`recheck.jsonl`](recheck.jsonl)). This ran on the React
+project's own command, config and time zone. **The 34 tests confirmed at that point held
+and the three misses still missed** ([`recheck.jsonl`](recheck.jsonl)). This ran on the React
 version each commit installs, so it could not catch jotai#1668.
 
 One test needed care. zod#1246 is a type error that ts-jest reports. Rerun after the fix check, it
@@ -142,7 +142,7 @@ matrix, and a regression test that fails there with the bug fixed can't be commi
 [earlier recheck](../recheck-test-env/README.md) dropped dayjs#926 for the same reason: it held in
 only some of the time zones the project tests. One caution: at this commit the CI job has a step
 that removes `tests/react`, where this test sits, and its condition is written so that it looks
-always true. The step was removed two months later, in jotai's #1671.
+always true. The step was removed later that month, in jotai's #1671.
 
 **No other confirmed test here depends on React 18 this way.** All ten confirmed on a React 18
 checkout were run on React 17.0.0 with Testing Library 12.1.4, as jotai's CI does, and the other
