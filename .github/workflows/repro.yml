@@ -86,6 +86,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      issues: read  # the issue's comments and linked pull requests, shown to the agents
     steps:
       - name: Check the Claude API key is configured
         env:
@@ -110,6 +111,7 @@ jobs:
         uses: ./.issue-to-repro/.github/actions/reproduce
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
           TRIAGER_MODEL: ${{ inputs.triager_model }}
           REPORTER_MODEL: ${{ inputs.triager_model }}
           REPRODUCER_MODEL: ${{ inputs.reproducer_model }}

@@ -583,7 +583,9 @@ def _shadow_prepare(
     def prepare(name: str, number: int) -> Path:
         return prepare_live_checkout(name, number, settings.workspace_root)
 
-    for row in prepare_eval(candidates, Path(eval_dir), prepare, settings):
+    from .tools.github import discussion_or_none
+
+    for row in prepare_eval(candidates, Path(eval_dir), prepare, settings, discussion_or_none):
         state = "setup_error" if "setup_error" in row else "ready"
         print(f"{row['case_id']}: {state} {row['case_dir']}")
 
@@ -723,6 +725,8 @@ def _action(args: argparse.Namespace) -> None:
 
     settings = get_settings()
     checkout = Path(args.checkout).resolve()
+    from .tools.github import discussion_or_none
+
     run_prompt: Callable[[str, Settings], AgentRun] = run_prompt_team
     if args.rehearse:
         from . import rehearsal
@@ -734,6 +738,7 @@ def _action(args: argparse.Namespace) -> None:
         settings,
         install=install_checkout,
         run_prompt=run_prompt,
+        discussion=discussion_or_none(request.repo, request.issue),
     )
     out = Path(args.out)
     action.write_result(ran, out)

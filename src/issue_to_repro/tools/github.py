@@ -2,7 +2,9 @@
 
 import json
 import re
+import sys
 import urllib.request
+from collections.abc import Callable
 from typing import Any
 
 from ..config import get_settings
@@ -46,6 +48,71 @@ def list_open_issues(repo: str, per_page: int = 100) -> list[dict[str, Any]]:
         issue["comments"] = item.get("comments", 0)
         issues.append(issue)
     return issues
+
+
+# How much of an issue's discussion the agents see (live runs only; backtests hide it).
+MAX_COMMENTS = 30  # the newest ones
+MAX_COMMENT_CHARS = 2_000
+MAX_PULL_FILES = 30
+
+
+def fetch_discussion(
+    repo: str, number: int, get: Callable[[str], Any] | None = None
+) -> dict[str, Any]:
+    """The issue's comments (newest MAX_COMMENTS, oldest first) and the pull requests that link to
+    it, each with its state and, in the same repository, the files it changes.
+
+    For live runs only: in a backtest the discussion would give the fix away."""
+    if not REPO_PATTERN.match(repo):
+        raise ValueError(f"repo must look like 'owner/name', got {repo!r}")
+    get = get or _get_json
+    api = f"https://api.github.com/repos/{repo}"
+    comments = []
+    for item in (get(f"{api}/issues/{number}/comments?per_page=100") or [])[-MAX_COMMENTS:]:
+        body = item.get("body") or ""
+        comments.append(
+            {
+                "author": (item.get("user") or {}).get("login", ""),
+                "role": item.get("author_association", "NONE"),
+                "at": item.get("created_at", ""),
+                "body": body[:MAX_COMMENT_CHARS],
+                "truncated": len(body) > MAX_COMMENT_CHARS,
+            }
+        )
+    pulls: list[dict[str, Any]] = []
+    for event in get(f"{api}/issues/{number}/timeline?per_page=100") or []:
+        source = (event.get("source") or {}).get("issue") or {}
+        if event.get("event") != "cross-referenced" or "pull_request" not in source:
+            continue
+        source_repo = (source.get("repository") or {}).get("full_name") or repo
+        merged = bool((source.get("pull_request") or {}).get("merged_at"))
+        pull = {
+            "repo": source_repo,
+            "number": source["number"],
+            "title": source.get("title", ""),
+            "state": "merged" if merged else source.get("state", ""),
+            "url": source.get("html_url", ""),
+            "files": [],
+        }
+        if any(p["repo"] == pull["repo"] and p["number"] == pull["number"] for p in pulls):
+            continue
+        if source_repo == repo:
+            files = get(f"{api}/pulls/{source['number']}/files?per_page=100") or []
+            pull["files"] = [f["filename"] for f in files[:MAX_PULL_FILES]]
+        pulls.append(pull)
+    return {"comments": comments, "pulls": pulls}
+
+
+def discussion_or_none(
+    repo: str, number: int, fetch: Callable[..., dict[str, Any]] = fetch_discussion
+) -> dict[str, Any] | None:
+    """fetch_discussion, or None if GitHub could not be read: the team then works from the issue
+    alone."""
+    try:
+        return fetch(repo, number)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"could not read the discussion of {repo}#{number}: {exc}", file=sys.stderr)
+        return None
 
 
 def _get_json(url: str) -> Any:

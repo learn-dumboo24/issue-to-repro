@@ -49,6 +49,8 @@ jobs:
       - uses: astral-sh/setup-uv@v10.3.3
       - name: Run the agent team
         uses: ./.issue-to-repro/.github/actions/reproduce
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         with:
           event: .issue-to-repro/rehearsals/${{ matrix.name }}/event.json
           rehearse: .issue-to-repro/rehearsals/${{ matrix.name }}/script.json
