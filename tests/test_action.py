@@ -66,6 +66,10 @@ def fake_run(code=FAILING, accepted=True, report="**REPRODUCED:** add subtracts.
     def run(prompt, settings):
         agent_run = AgentRun(final_text=report, accepted=accepted, triage={"label": "bug"})
         agent_run.cost_usd = 0.4123
+        agent_run.usage = {"reproducer": {"calls": 3, "input_tokens": 2000.0,
+                                          "cache_write_tokens": 1000.0, "cache_read_tokens": 9000.0,
+                                          "output_tokens": 4000.0, "seconds": 41.2,
+                                          "cost_usd": 0.4123}}  # fmt: skip
         if code is not None:  # what run_reproduction returns for a test that fails every run
             result = {
                 "verdict": "reproduced",
@@ -111,7 +115,8 @@ def test_summary_and_comment(checkout, tmp_path):
     stored = action.load_result(path, "o/r", 7)
     summary = action.summary(stored)
     assert summary.startswith("## issue-to-repro on #7: a verified failing test")
-    assert "**This run:** model cost $0.41 at most, 0 min 0" in summary
+    assert "**This run:** model cost $0.41, 0 min 0" in summary
+    assert "| reproducer | 3 | 2,000 | 1,000 | 9,000 | 4,000 | 41 s | $0.412 |" in summary
     assert "This run" not in action.comment_body(stored, "maint")
     assert "Nothing has been posted." in summary
     body = action.comment_body(stored, "maint")

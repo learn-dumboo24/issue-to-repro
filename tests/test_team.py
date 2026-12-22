@@ -417,3 +417,26 @@ def test_the_sdk_client_streams_so_a_long_request_is_allowed():
     assert (team.run.prompt_tokens, team.run.output_tokens) == (12, 3)
     with pytest.raises(ValueError, match="ANTHROPIC_API_KEY"):
         anthropic_client(Settings(anthropic_api_key=None))
+
+
+def test_usage_and_cost_are_exact_per_agent(workspace, settings):
+    cached = reply(use("report_triage", **{**BUG, "label": "duplicate"}))
+    cached.usage = SimpleNamespace(input_tokens=1_000, output_tokens=2_000,
+                                   cache_creation_input_tokens=4_000,
+                                   cache_read_input_tokens=50_000)  # fmt: skip
+    fell_back = filed("dup")
+    fell_back.model = "claude-opus-5-5"  # a fallback answered: priced as the model that answered
+    script = Script(triager=[cached], reporter=[fell_back])
+    run = run_team(prompt(workspace), settings, script)
+    triager = run.usage["triager"]
+    assert (triager["calls"], triager["cache_read_tokens"], triager["output_tokens"]) == (
+        1,
+        50_000,
+        2_000,
+    )
+    # Sonnet 5.6: $2 in, $10 out; a cache write costs 1.25x, a cache read 0.1x.
+    expected = (1_000 * 2 + 4_000 * 2 * 1.25 + 50_000 * 2 * 0.1 + 2_000 * 10) / 1e6
+    assert triager["cost_usd"] == pytest.approx(expected)
+    assert run.usage["reporter"]["cost_usd"] == pytest.approx((100 * 4 + 10 * 20) / 1e6)
+    assert run.cost_usd == pytest.approx(expected + (100 * 4 + 10 * 20) / 1e6)
+    assert triager["seconds"] >= 0

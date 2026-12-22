@@ -7,6 +7,11 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Exact cost and usage per agent.** Each call's cost now comes from the token counts the API
+  reports, with cache writes at 1.25x and cache reads at 0.1x the input price, and a fallback
+  priced as the model that answered. Runs record calls, tokens, time waiting on the API and cost
+  per agent; the `/repro` run page shows them. Earlier figures priced every prompt token as
+  uncached input, so they were upper bounds.
 - **Live runs read the issue's discussion.** `/repro` and shadow runs show the agents the issue's
   comments (the newest 30) and the pull requests that link to it, with their state and changed
   files, quoted as untrusted text. When a fix, a test or a maintainer's plan is already there, the
