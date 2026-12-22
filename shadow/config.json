@@ -1,5 +1,18 @@
 {
   "repos": [
+    "colinhacks/zod",
+    "pmndrs/jotai",
+    "pmndrs/zustand",
+    "pmndrs/valtio",
+    "moment/luxon",
+    "iamkun/dayjs",
+    "date-fns/date-fns",
+    "immerjs/immer",
+    "remeda/remeda",
+    "jquense/yup",
+    "unjs/ufo",
+    "unjs/h3",
+    "tj/commander.js",
     "pallets/click",
     "pallets/jinja",
     "python-attrs/attrs",

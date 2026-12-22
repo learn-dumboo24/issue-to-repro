@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import agents, report
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..tools import call_tool
 from .checkout import prepare_checkout
 from .dataset import Case
@@ -96,6 +96,14 @@ def run_tool(case_dir: str | Path, name: str, args: dict[str, Any]) -> dict[str,
     info = json.loads((case_dir / "case.json").read_text(encoding="utf-8"))
     if "checkout" not in info:
         return {"status": "error", "error": "this case has no checkout (setup failed)"}
+    required = info.get("sandbox")
+    if name == "run_reproduction" and required and get_settings().sandbox != required:
+        # A live (shadow) case runs a test shaped by an untrusted issue: only in its sandbox.
+        return {
+            "status": "error",
+            "error": f"this case's tests run only in the {required} sandbox: "
+            f"run the tool with SANDBOX={required}",
+        }
     args = {**args, "repo_dir": info["checkout"]} if name in TOOL_NAMES else args
     result = call_tool(name, args)
     shown = {k: v for k, v in args.items() if k != "test_code"}

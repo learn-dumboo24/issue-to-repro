@@ -82,6 +82,12 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- **Shadow mode covers JavaScript and runs with agents outside the process.** The shadow targets
+  now include the thirteen JavaScript repositories the backtests cover, and its docs describe the
+  Claude team and the `ANTHROPIC_API_KEY` secret. `shadow prepare` and `shadow collect` let
+  agents such as Claude Code subagents do the work, as `backtest prepare` and `score` do; a live
+  case's tests run only with `SANDBOX=docker`, which `issue-to-repro tool` enforces. The report
+  says whether the reviewer accepted each test and labels JavaScript tests correctly.
 - **JavaScript tests run the way the project runs them.** The sandbox follows the `test` script
   to the framework it calls and runs that one, with its `--config` file, in the time zone its
   scripts, CI or Dockerfile set (luxon runs in New York time; zod's `npm test` was ts-jest while

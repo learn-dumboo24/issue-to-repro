@@ -10,8 +10,8 @@ uv sync
 uv run pre-commit install
 ```
 
-Python 3.12 and [uv](https://docs.astral.sh/uv/) are required. Gemini credentials are only
-needed for live agent runs; see `.env.example`. The test suite never calls Gemini or the network.
+Python 3.12 and [uv](https://docs.astral.sh/uv/) are required. An Anthropic API key is only
+needed for live agent runs; see `.env.example`. The test suite never calls a model or the network.
 
 ## Before you open a pull request
 
@@ -27,7 +27,7 @@ uv run pytest -q            # fails below 90% branch coverage
 
 - **One logical change per commit**, with a message that says why, not just what.
 - **New behaviour needs a test.** Keep logic in plain functions so it is testable without
-  Gemini or the network; ADK tool wrappers in `tools/__init__.py` stay thin.
+  a model or the network; tool wrappers in `tools/__init__.py` stay thin.
 - **No silent failures.** A swallowed error in the runner becomes a false "reproduced".
   Core functions raise; tool wrappers return `{"status": "error", ...}`.
 - **Issue text is untrusted.** Never execute commands taken from it.
