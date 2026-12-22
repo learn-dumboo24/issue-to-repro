@@ -1,0 +1,95 @@
+{"run": "run-2", "case_id": "iamkun/dayjs#1205", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-2", "case_id": "iamkun/dayjs#1304", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-2", "case_id": "iamkun/dayjs#1501", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-2", "case_id": "iamkun/dayjs#494", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-2", "case_id": "iamkun/dayjs#676", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-3", "case_id": "colinhacks/zod#414", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-3", "case_id": "iamkun/dayjs#1002", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-3", "case_id": "iamkun/dayjs#1118", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-3", "case_id": "iamkun/dayjs#1200", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true, "note": "The test accepts any error (a bare toThrow(), a catch that passes on any exception, or `instanceof Error ||`), so it also passes when the code breaks some other way. Match the error the issue is about by its type or message, or assert the behaviour the reporter describes."}
+{"run": "run-3", "case_id": "iamkun/dayjs#760", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-3", "case_id": "iamkun/dayjs#761", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-4", "case_id": "colinhacks/zod#2127", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-4", "case_id": "iamkun/dayjs#1007", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-4", "case_id": "iamkun/dayjs#484", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-4", "case_id": "iamkun/dayjs#522", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-4", "case_id": "iamkun/dayjs#743", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-4", "case_id": "iamkun/dayjs#936", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-5", "case_id": "colinhacks/zod#3512", "base": ["invalid"], "fix": ["invalid"], "confirmed": false}
+{"run": "run-5", "case_id": "iamkun/dayjs#1111", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-5", "case_id": "iamkun/dayjs#1168", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-5", "case_id": "iamkun/dayjs#1196", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-5", "case_id": "iamkun/dayjs#1239", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-5", "case_id": "iamkun/dayjs#2364", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-5", "case_id": "iamkun/dayjs#2918", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-5", "case_id": "iamkun/dayjs#849", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "colinhacks/zod#1174", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#1017", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#1093", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#1724", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#2230", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#2366", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#2398", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#3015", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#577", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#587", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-6", "case_id": "iamkun/dayjs#926", "base": ["failed", "failed", "failed", "passed"], "fix": ["passed", "passed", "passed"], "confirmed": false, "note": "The test failed in the project's time zone (the system default) but passed in Pacific/Auckland, so its result depends on the machine's time zone. Do not set process.env.TZ in the test; pass a zone through the library's own API or mock Date.prototype.getTimezoneOffset, so it gives the same result everywhere.\npassed: diff in days between a UTC date and the same date at GMT+3 is not a millisecond value\n0 failed, 1 passed, 1 total"}
+{"run": "run-6", "case_id": "iamkun/dayjs#979", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-7", "case_id": "iamkun/dayjs#1022", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-7", "case_id": "iamkun/dayjs#1363", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-7", "case_id": "iamkun/dayjs#2376", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-7", "case_id": "iamkun/dayjs#650", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-7", "case_id": "iamkun/dayjs#865", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-7", "case_id": "iamkun/dayjs#949", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-7", "case_id": "iamkun/dayjs#953", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#1068", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#1306", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#1424", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#1449", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true, "note": "The test accepts any error (a bare toThrow(), a catch that passes on any exception, or `instanceof Error ||`), so it also passes when the code breaks some other way. Match the error the issue is about by its type or message, or assert the behaviour the reporter describes."}
+{"run": "run-8", "case_id": "moment/luxon#1482", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#584", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#596", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#709", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#731", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#757", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#776", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-8", "case_id": "moment/luxon#809", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "colinhacks/zod#1001", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "colinhacks/zod#1677", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "colinhacks/zod#4429", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "colinhacks/zod#5944", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "colinhacks/zod#6198", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "colinhacks/zod#6220", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "colinhacks/zod#6321", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "colinhacks/zod#6515", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#1165", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#1233", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#1389", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#1403", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#1496", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#1625", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#1688", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#645", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#724", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#848", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#866", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#882", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-9", "case_id": "moment/luxon#892", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "colinhacks/zod#1673", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "colinhacks/zod#1839", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "colinhacks/zod#3246", "base": ["invalid"], "fix": ["invalid"], "confirmed": false}
+{"run": "run-10", "case_id": "colinhacks/zod#4894", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "colinhacks/zod#5842", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true, "note": "The test accepts any error (a bare toThrow(), a catch that passes on any exception, or `instanceof Error ||`), so it also passes when the code breaks some other way. Match the error the issue is about by its type or message, or assert the behaviour the reporter describes."}
+{"run": "run-10", "case_id": "colinhacks/zod#5937", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "colinhacks/zod#6176", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "colinhacks/zod#6193", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "colinhacks/zod#6200", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "colinhacks/zod#6436", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "iamkun/dayjs#1061", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true, "note": "The test accepts any error (a bare toThrow(), a catch that passes on any exception, or `instanceof Error ||`), so it also passes when the code breaks some other way. Match the error the issue is about by its type or message, or assert the behaviour the reporter describes."}
+{"run": "run-10", "case_id": "iamkun/dayjs#601", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "moment/luxon#1058", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "moment/luxon#1224", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "moment/luxon#1364", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "moment/luxon#1746", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}
+{"run": "run-10", "case_id": "moment/luxon#665", "base": ["failed", "failed", "failed"], "fix": ["failed", "failed", "failed", "passed"], "confirmed": false}
+{"run": "run-10", "case_id": "moment/luxon#728", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"], "confirmed": true}

@@ -155,6 +155,10 @@ def _run_repeatedly(root: Path, target: Path) -> dict[str, Any]:
             RunOutcome.TIMEOUT,
         ):
             break  # later runs cannot change the verdict
+    notes: list[str] = []
+    zone_note = _check_other_zones(root, target, outcomes, settings.test_timeout_s)
+    if zone_note:
+        notes.append(zone_note)
     result: dict[str, Any] = {
         "verdict": str(combine(outcomes)),
         "runs": [str(o) for o in outcomes],
@@ -162,11 +166,71 @@ def _run_repeatedly(root: Path, target: Path) -> dict[str, Any]:
         "last_output_tail": output[-OUTPUT_TAIL_CHARS:],
     }
     if RunOutcome.PARTIAL in outcomes:
-        result["note"] = (
+        notes.append(
             "Some tests in the file passed on the current code. Every test must fail because of "
             "the reported bug: remove tests that pass, and never assert the current, buggy behaviour."
         )
+    catch_all = _catch_all_note(target)
+    if catch_all:
+        notes.append(catch_all)
+    if notes:
+        result["note"] = " ".join(notes)
     return result
+
+
+# A test that accepts any error passes when the code is broken in some other way.
+CATCH_ALL = re.compile(
+    r"\.toThrow(?:Error)?\(\s*\)"
+    r"|catch\s*(?:\(\s*\w*\s*\))?\s*\{\s*(?:return\b|expect\(\s*\w+\s*\)\.toBeInstanceOf\(\s*Error\s*\))"
+    r"|instanceof\s+Error\s*\|\|"
+    r"|pytest\.raises\(\s*(?:Base)?Exception\s*[,)]"
+)
+
+
+def _catch_all_note(target: Path) -> str | None:
+    try:
+        code = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not CATCH_ALL.search(code):
+        return None
+    return (
+        "The test accepts any error (a bare toThrow(), a catch that passes on any exception, or "
+        "`instanceof Error ||`), so it also passes when the code breaks some other way. Match the "
+        "error the issue is about by its type or message, or assert the behaviour the reporter "
+        "describes."
+    )
+
+
+def _check_other_zones(
+    root: Path, target: Path, outcomes: list[RunOutcome], timeout_s: int
+) -> str | None:
+    """Run a date or time test once more in other system time zones; a different outcome joins
+    `outcomes`, so the verdict becomes flaky. Returns what to tell the agents, if anything."""
+    if not node.is_node_checkout(root) or len(set(outcomes)) != 1:
+        return None
+    if outcomes[0] not in (RunOutcome.FAILED, RunOutcome.PASSED):
+        return None
+    try:
+        code = target.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    if not node.is_time_test(root, code):
+        return None
+    main = node.project_zone(root)
+    for zone in node.extra_zones(root, main):
+        outcome, output = _run_node_once(root, target, timeout_s, zone=zone)
+        if outcome is outcomes[0]:
+            continue
+        outcomes.append(outcome)
+        return (
+            f"The test {outcomes[0]} in the project's time zone ({main or 'the system default'}) "
+            f"but {outcome} in {zone}, so its result depends on the machine's time zone. Do not "
+            "set process.env.TZ in the test; pass a zone through the library's own API or mock "
+            "Date.prototype.getTimezoneOffset, so it gives the same result everywhere.\n"
+            + node.failure_summary(output, limit=1_500)
+        )
+    return None
 
 
 def _run_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str]:
@@ -207,7 +271,10 @@ def _run_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str
     return classify_run(done.returncode, output), output
 
 
-def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str]:
+def _run_node_once(
+    root: Path, target: Path, timeout_s: int, zone: str | None = None
+) -> tuple[RunOutcome, str]:
+    """One run with the project's own runner, config file and time zone (`zone` overrides it)."""
     package = node.test_package(root, target)
     fw = node.framework(package) or node.project_framework(root)
     if fw is None:
@@ -215,16 +282,24 @@ def _run_node_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome
             RunOutcome.ERROR,
             "no vitest or jest in package.json: this project's tests are not supported",
         )
+    try:
+        wrong = node.wrong_runner_note(fw, target.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        wrong = None
+    if wrong:
+        return RunOutcome.INVALID, wrong
     entry = os.path.relpath(node.framework_entry(package, fw, root), package)
     relpath = str(target.relative_to(package))
-    args = [entry, *node.test_arguments(fw, relpath)]
-    done = _node_exec(root, package, args, timeout_s)
+    args = [entry, *node.test_arguments(fw, relpath, node.test_config(package, fw))]
+    zone = zone or node.project_zone(package) or node.project_zone(root)
+    env = {"TZ": zone} if zone else {}
+    done = _node_exec(root, package, args, timeout_s, env=env)
     if isinstance(done, tuple):
         return done
     output = done.stdout + "\n" + done.stderr
     outcome = RunOutcome(node.classify(done.returncode, output))
     if outcome in (RunOutcome.INVALID, RunOutcome.ERROR) and _needs_build(root, output):
-        built = _node_exec(root, package, args, timeout_s, build_first=True)
+        built = _node_exec(root, package, args, timeout_s, build_first=True, env=env)
         if isinstance(built, tuple):
             return built
         done = built
@@ -295,16 +370,22 @@ def _build_then(node_path: str, args: list[str]) -> list[str]:
 
 
 def _node_exec(
-    root: Path, cwd: Path, args: list[str], timeout_s: int, build_first: bool = False
+    root: Path,
+    cwd: Path,
+    args: list[str],
+    timeout_s: int,
+    build_first: bool = False,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str] | tuple[RunOutcome, str]:
-    """Run `node <args>` from `cwd` in the sandbox; a timeout comes back as an outcome."""
+    """Run `node <args>` from `cwd` in the sandbox, with `env` added; a timeout comes back as an
+    outcome."""
     settings = get_settings()
     inner = _build_then(node_binary(root), args) if build_first else [node_binary(root), *args]
     name = None
     if settings.sandbox == "docker":
         name = container_name()
         subdir = str(cwd.relative_to(root)) if cwd != root else "."
-        command = node_docker_command(root, inner, settings, name, timeout_s, subdir)
+        command = node_docker_command(root, inner, settings, name, timeout_s, subdir, env)
         host_timeout = timeout_s + HOST_TIMEOUT_GRACE_S
     else:
         command, host_timeout = inner, timeout_s
@@ -316,7 +397,7 @@ def _node_exec(
             capture_output=True,
             text=True,
             timeout=host_timeout,
-            env=node_test_env(),
+            env={**node_test_env(), **(env or {})},
         )
     except subprocess.TimeoutExpired as exc:
         partial = exc.stdout or ""

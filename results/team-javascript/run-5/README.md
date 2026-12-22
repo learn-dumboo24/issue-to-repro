@@ -10,6 +10,10 @@ applied.
 **18 of 20 claimed tests are confirmed by the real fix (90%, 95% CI 70% to 97%).** Over runs 3 to
 5, 76 of 83 (92%, CI 84% to 96%). The trust bar (95%) is not met yet on JavaScript.
 
+> **Corrected after run 10:** 17 of 20. zod#3512 imports vitest, but zod's own test command at
+> that commit is ts-jest, where the file does not load with or without the fix
+> ([recheck](../recheck-test-env/README.md)).
+
 | | Run 4 | Run 5 |
 |---|---|---|
 | Issues (new to the team each time) | 50 | 50 |

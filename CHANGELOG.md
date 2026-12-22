@@ -53,11 +53,15 @@ All notable changes are listed here. The format follows
   the fix commit added and the issue does not show. A test at 60% or more, or with one run of 100
   tokens, may be recalled rather than worked out from the issue; reports count these apart. Of
   281 confirmed tests so far, only jotai#2168 is flagged (86%, a run of 131).
-- JavaScript backtest 10 on 50 new issues (jotai, zod, luxon, dayjs, valtio): 25 of 29 claimed
+- JavaScript backtest 10 on 50 new issues (jotai, zod, luxon, dayjs, valtio): 23 of 29 claimed
   tests confirmed by the real fix, no near-copies; $0.23 and 2.7 minutes of model time per issue
-  at the median; 17 of 20 sampled tests committable as written, 0 wrong. In all four misses the
-  maintainers' fix settled less than, or differently from, what the reporter asked
+  at the median. A person reviewed 20 of the tests: 16 correct as written, 3 needing a small edit,
+  1 wrong. Four misses are fixes that settled less than, or differently from, what the reporter
+  asked; two are tests that only passed outside the project's own test command
   ([`results/team-javascript/run-10/`](results/team-javascript/run-10/README.md)).
+- A recheck of 95 earlier confirmed luxon, dayjs and zod tests with the project's own test command
+  and time zones: 91 still hold; zod#3512 (run 5) and dayjs#926 (run 6) no longer count
+  ([`results/team-javascript/recheck-test-env/`](results/team-javascript/recheck-test-env/README.md)).
 - JavaScript backtest 9 on 50 new issues (zod, jotai, luxon, valtio): 28 of 29 claimed tests
   confirmed by the real fix, leaving out jotai#2168, whose test nearly copies the maintainers'
   own; $0.26 and 3.2 minutes of model time per issue at the median. A person reviewed 20 of the
@@ -78,6 +82,17 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- **JavaScript tests run the way the project runs them.** The sandbox follows the `test` script
+  to the framework it calls and runs that one, with its `--config` file, in the time zone its
+  scripts, CI or Dockerfile set (luxon runs in New York time; zod's `npm test` was ts-jest while
+  vitest was also installed). A test that imports vitest where the project runs jest is rejected
+  with a note. A test that uses dates or times runs once more in another zone (the project's
+  others, then America/New_York, then UTC); a different result there makes it flaky, in the fix
+  check too (luxon#665, zod#3246, run 10).
+- **No catch-all errors.** The reproducer and reviewer rules forbid a bare `toThrow()`, a catch
+  that passes on any error and an `instanceof Error ||` alternative, and the sandbox adds a note
+  when a test has one. Where the reporter would take either a value or an error, the test asserts
+  the value the project's own tests give for similar input (zod#5842, dayjs#1061, run 10).
 - A report for a usage question counts as useful when it names the code, like a feature request's:
   nothing is missing for it to be settled (luxon#649, run 10).
 - **A crash in ordinary documented use is tested by its result.** When the crashing code is use

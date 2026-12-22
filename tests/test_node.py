@@ -676,7 +676,7 @@ def test_a_test_that_cannot_load_the_unbuilt_package_runs_again_after_the_build(
     target.write_text("import { x } from '../'\n")
     calls: list[bool] = []
 
-    def fake_exec(root_, cwd, args, timeout_s, build_first=False):
+    def fake_exec(root_, cwd, args, timeout_s, build_first=False, env=None):
         calls.append(build_first)
         out = (
             "failed: x" if build_first else "Cannot find module '../' from 'issue-repro-1.spec.js'"
@@ -687,7 +687,7 @@ def test_a_test_that_cannot_load_the_unbuilt_package_runs_again_after_the_build(
     monkeypatch.setattr(node, "test_package", lambda r, t: r)
     monkeypatch.setattr(node, "framework", lambda p: "jest")
     monkeypatch.setattr(node, "framework_entry", lambda p, fw, r: p / "jest.js")
-    monkeypatch.setattr(node, "test_arguments", lambda fw, rel: [rel])
+    monkeypatch.setattr(node, "test_arguments", lambda fw, rel, config=None: [rel])
     monkeypatch.setattr(
         node, "classify", lambda code, out: "failed" if "failed:" in out else "invalid"
     )

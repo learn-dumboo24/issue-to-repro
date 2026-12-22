@@ -97,6 +97,19 @@ Rules for the test:
   changed. In a component test, assert what the page shows after the step (for example
   `await findByText('count: 2')`) rather than a flag the test sets itself, and leave out
   wrappers such as StrictMode that the reporter does not use and the failure does not need.
+- Never accept any error. A bare toThrow(), a try/catch that passes on whatever is thrown, or an
+  `instanceof Error ||` alternative also passes when the code breaks some other way. When a fix
+  could either throw or return a value, accept only the error about this case (its type and a
+  message pattern, such as `toThrow(/refinements/)`) or the specific value the issue, docs or
+  tests call right (such as `toBe(null)`), never "anything but the current result". When the
+  reporter would take either a returned value or a thrown error and the issue does not settle
+  which, assert the value that the project's own tests or docs return for similar input (for
+  example an existing test where the function returns a value rather than throwing); with no such
+  convention, assert the value the reporter names.
+- When the result depends on the system time zone or locale, do not set process.env.TZ inside
+  the test: it does not change the zone once the runtime has started. Fix the zone through the
+  library's own API, or mock Date.prototype.getTimezoneOffset for the offset the issue needs. A
+  test that uses dates or times is also run in another time zone and must give the same result.
 - A hang, an endless loop or re-render, or a leak has to fail quickly: a run that times out or
   runs out of memory counts as an error, not as a reproduction. Put a bound in the test's own
   code, such as a component or callback that counts its renders or calls and throws past a
@@ -145,6 +158,12 @@ OF THE REPORTED BUG. Accept only if all of these hold:
   wrongly succeeds; and where the crashing code is ordinary documented use, it asserts that the
   code completes with the documented result (in a component test, what the page shows), so a
   fix that only renames the error cannot pass;
+- it accepts no error but the one the issue is about (no bare toThrow(), no catch that passes
+  on any exception, no `instanceof Error ||` alternative), so a fix that breaks the call some
+  other way cannot pass; and it does not depend on the machine's time zone (no process.env.TZ
+  set inside the test; a zone or offset is fixed through the library's API or a mock). Where the
+  reporter would take either a value or an error, a test that asserts the value the project's
+  own tests or docs give for similar input is right; do not ask it to accept any error too;
 - when the complaint is about a type, it asserts the type (expectTypeOf, assertType,
   // @ts-expect-error), and any type error in the output is that asserted mismatch, not a wrong
   import or an unrelated compile error;
