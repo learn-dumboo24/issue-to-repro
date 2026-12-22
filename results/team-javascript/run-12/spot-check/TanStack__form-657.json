@@ -1,0 +1,1 @@
+{"case": "TanStack/form#657", "verdict": "correct", "reason": "It uses the issue's exact data shape and calls the public FormApi.setFieldValue on people[0].names[0], expecting exactly the state the issue asks for. toEqual on the full values also catches the stray 'names[0]' key, so it fails for the reported reason (only the first bracket pair being parsed).", "edit": ""}

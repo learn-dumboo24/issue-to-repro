@@ -1,0 +1,1 @@
+{"case": "pmndrs/jotai#1416", "verdict": "correct", "reason": "It renders an atomWithQuery through the public API with its own QueryClient and asserts the cache holds only the atom's own query key, which is exactly the stray undefined-key query the issue reports. It closely matches the maintainers' own check (cache length of 1), with no extra or brittle assertions.", "edit": ""}
