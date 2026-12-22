@@ -369,3 +369,51 @@ def test_reporter_that_never_submits_leaves_no_report(workspace, settings):
     assert run.report is None and run.final_text == ""
     nudge = script.calls("reporter")[1]
     assert nudge["messages"][-1]["content"][-1]["text"] == "Call submit_report now."
+
+
+def _sse(*events: dict) -> bytes:
+    return b"".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n".encode() for e in events)
+
+
+def test_the_sdk_client_streams_so_a_long_request_is_allowed():
+    """Live run 1 of /repro: with max_tokens at 32,000 the SDK refused a non-streaming call
+    ("Streaming is required ..."), before sending anything. Calls now stream."""
+    import httpx2
+    from pydantic import SecretStr
+
+    from issue_to_repro.team import anthropic_client
+
+    seen: list[dict] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        seen.append(body)
+        message = {
+            "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
+            "content": [], "stop_reason": None, "stop_sequence": None,
+            "usage": {"input_tokens": 12, "output_tokens": 0},
+        }  # fmt: skip
+        stream = _sse(
+            {"type": "message_start", "message": message},
+            {"type": "content_block_start", "index": 0,
+             "content_block": {"type": "text", "text": ""}},
+            {"type": "content_block_delta", "index": 0,
+             "delta": {"type": "text_delta", "text": "done"}},
+            {"type": "content_block_stop", "index": 0},
+            {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+             "usage": {"output_tokens": 3}},
+            {"type": "message_stop"},
+        )  # fmt: skip
+        return httpx2.Response(200, content=stream, headers={"content-type": "text/event-stream"})
+
+    settings = Settings(anthropic_api_key=SecretStr("sk-test"), model_retry_attempts=0)
+    transport = httpx2.MockTransport(handler)
+    client = anthropic_client(settings, http_client=httpx2.Client(transport=transport))
+    team = Team(settings, client)
+    response = team.call("reviewer", "claude-opus-5-6", "high", agents.REVIEWER_SYSTEM, [], [])
+    assert response.content[0].text == "done" and response.stop_reason == "end_turn"
+    assert seen[0]["stream"] is True and seen[0]["max_tokens"] == settings.anthropic_max_tokens
+    assert seen[0]["fallbacks"] == "default"
+    assert (team.run.prompt_tokens, team.run.output_tokens) == (12, 3)
+    with pytest.raises(ValueError, match="ANTHROPIC_API_KEY"):
+        anthropic_client(Settings(anthropic_api_key=None))

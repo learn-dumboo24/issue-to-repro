@@ -82,6 +82,9 @@ All notable changes are listed here. The format follows
   repositories, commander.js, date-fns and zustand.
 
 ### Changed
+- **Model calls stream.** With thinking and `max_tokens` at 32,000, the Anthropic SDK refuses a
+  non-streaming call that could run past ten minutes; the first live `/repro` run stopped there
+  before sending anything. Each call now streams and returns the final message.
 - **The shipped team moves to the 5.6 models:** the reproducer and reviewer on Claude Opus 5.6,
   the triager and reporter on Claude Sonnet 5.6 (was Haiku 5.5), in `config.py`, `repro.yml` and
   `shadow.yml`. Both get the server-side refusal fallback; `anthropic_max_tokens` rises to 32,000

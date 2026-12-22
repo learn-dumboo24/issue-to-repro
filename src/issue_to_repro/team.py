@@ -50,7 +50,7 @@ class LoopResult:
     text: str  # the agent's last text
 
 
-def anthropic_client(settings: Settings) -> ModelClient:  # pragma: no cover - needs a real key
+def anthropic_client(settings: Settings, http_client: Any = None) -> ModelClient:
     """The official SDK client. The base URL and key are explicit: the SDK would otherwise read
     ANTHROPIC_BASE_URL, which some sandboxes set for their own use."""
     from anthropic import Anthropic
@@ -62,16 +62,22 @@ def anthropic_client(settings: Settings) -> ModelClient:  # pragma: no cover - n
         api_key=key.get_secret_value(),
         base_url=settings.claude_api_base_url,
         max_retries=settings.model_retry_attempts,
+        http_client=http_client,
     )
     return _SdkClient(client)
 
 
-class _SdkClient:  # pragma: no cover - needs a real key
+class _SdkClient:
+    """Streams every request: with thinking and a high `max_tokens`, the SDK refuses a
+    non-streaming call that could run past its ten-minute limit. The final message is returned
+    whole, as `create` would."""
+
     def __init__(self, client: Any) -> None:
         self._messages = client.beta.messages
 
     def create(self, **kwargs: Any) -> Any:
-        return self._messages.create(**kwargs)
+        with self._messages.stream(**kwargs) as stream:
+            return stream.get_final_message()
 
 
 def api_error_reason(exc: Exception) -> str | None:
