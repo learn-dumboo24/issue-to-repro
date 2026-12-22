@@ -471,7 +471,7 @@ def _run_node_once(
         return done
     output = done.stdout + "\n" + done.stderr
     outcome = RunOutcome(node.classify(done.returncode, output))
-    builds = _builds(root, package)
+    builds = _builds(root, package, node.owning_package(root, target))
     if outcome in (RunOutcome.INVALID, RunOutcome.ERROR) and builds and CANNOT_FIND.search(output):
         built = _node_exec(
             root, package, args, timeout_s, build_first=True, env=env, build_dirs=builds
@@ -529,10 +529,12 @@ CANNOT_FIND = re.compile(
 BUILD_FAILED = 97
 
 
-def _builds(root: Path, package: Path) -> list[str]:
-    """The folders to build, relative to `package`, before a test that cannot find a module:
-    unbuilt workspace packages it depends on, then its own, when set up as needing it."""
-    dirs = [os.path.relpath(p, package) for p in node.sibling_builds(root, package)]
+def _builds(root: Path, package: Path, owner: Path | None = None) -> list[str]:
+    """The folders to build, relative to `package` (where the test runs from), before a test that
+    cannot find a module: unbuilt workspace packages that `owner` (the package the test sits in,
+    `package` by default) depends on, then its own, when set up as needing it."""
+    siblings = node.sibling_builds(root, owner or package)
+    dirs = [os.path.relpath(p, package) for p in siblings]
     if (root / BUILD_MARKER).is_file():
         dirs.append(".")
     return dirs
