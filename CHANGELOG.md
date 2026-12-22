@@ -267,6 +267,8 @@ All notable changes are listed here. The format follows
 - Ruff no longer formats `results/`: code blocks in run outputs must stay as produced.
 
 ### Fixed
+- `backtest prepare` prepares a case again when its checkout has been deleted, instead of
+  reporting it as ready (#41). The test is the one `/repro` wrote for the issue.
 - Coverage is off in every Python reproduction (`-p no:cov`, and pytest-cov's options taken out
   of `addopts`): pytest-cov wrote `.coverage` into the checkout, which the Docker sandbox mounts
   read-only, so every run failed. The rehearsal of #41 found this.
