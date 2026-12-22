@@ -109,6 +109,12 @@ Then, to use it on new issues, copy [`examples/issue-to-repro.yml`](examples/iss
   result is ready.
 - `/repro post` to post that result on the issue, with a line saying who asked for it.
 
+A verified test also comes marked as an expected failure (a strict `xfail`, `test.failing` or
+`test.fails`), in a folded section, so you can commit it before the bug is fixed: it keeps CI green
+now and fails once a fix lands. It is shown only after it passed in the sandbox on the current
+code. On 172 confirmed backtest tests, all 114 that could be marked passed before the fix and failed
+with the real fix ([details](results/expected-failure/README.md)).
+
 The workflow ([`.github/workflows/repro.yml`](.github/workflows/repro.yml)) keeps the Claude key and
 write access in separate jobs: the job that holds the key has a read-only token and posts nothing,
 and the jobs that can write run no code from the repository. Comments from people without write

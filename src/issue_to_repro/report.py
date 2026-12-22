@@ -24,6 +24,10 @@ MISSING_TEXT = {
     "intermittent": "how often it happens",
 }
 
+# The posted report is cut at this length (backtest.runner.MAX_REPORT_CHARS): the expected-failure
+# version is left out rather than cut midway.
+REPORT_LIMIT = 4_000
+
 CODE_LOCATION = re.compile(r"[\w./-]+\.\w+(?::\d+(?:-\d+)?)?")
 
 
@@ -45,6 +49,20 @@ def run_command(path: str) -> str:
     )
 
 
+def expected_failure_section(path: str, code: str, note: str) -> str:
+    """A folded section with the test marked as an expected failure, ready to commit now."""
+    if not code.strip():
+        return ""
+    how = f" It is {note}." if note else ""
+    return (
+        "<details><summary>Commit it now, marked as an expected failure</summary>\n\n"
+        "This version keeps your CI green while the bug is there and fails once a fix lands, so "
+        f"whoever fixes it knows to remove the marker.{how} It passed in the sandbox on the "
+        "current code.\n\n"
+        f"```{code_language(path)}\n{comment_line(path)}\n{code.rstrip()}\n```\n\n</details>"
+    )
+
+
 def outcome_for(verified: bool, label: str | None) -> str:
     """The outcome the facts allow. The reporter cannot upgrade it."""
     if verified:
@@ -62,9 +80,13 @@ def render(
     test_path: str | None,
     test_code: str | None,
     tighten: str = "",
+    expected_failure: str = "",
+    expected_note: str = "",
 ) -> str:
     """Markdown for the maintainer. The heading and the test come from the facts. `tighten` is
-    the reviewer's note on an either/or test: which assertion to tighten once a fix is chosen."""
+    the reviewer's note on an either/or test: which assertion to tighten once a fix is chosen.
+    `expected_failure` is the test marked as an expected failure, already run in the sandbox,
+    which passes there on the current code; `expected_note` says how it is marked."""
     outcome = outcome_for(verified, label)
     heading = HEADINGS[outcome]
     if outcome == "not_a_bug" and label:
@@ -80,6 +102,9 @@ def render(
         ]
         if tighten.strip():
             lines += ["", "**Once you choose a fix:** " + tighten.strip()]
+        held = expected_failure_section(name, expected_failure, expected_note)
+        if held and len("\n".join(lines)) + len(held) < REPORT_LIMIT - 1_000:
+            lines += ["", held]
     locations = [loc for loc in report.get("locations", []) if loc.strip()]
     if locations:
         lines += ["", "**Code involved:** " + ", ".join(f"`{loc}`" for loc in locations)]

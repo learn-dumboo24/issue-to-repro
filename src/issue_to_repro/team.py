@@ -6,8 +6,10 @@ budget of model calls and tokens; when it is spent the run stops and says so.
 """
 
 import json
+import subprocess
 import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 from . import agents, report
@@ -245,6 +247,7 @@ class Team:
         if name == "run_reproduction":
             if result.get("status") == "ok":
                 result["result"]["test_code"] = args.get("test_code", "")
+                result["result"]["repo_dir"] = args.get("repo_dir", "")
             self.run.repro_results.append(result)
         return result
 
@@ -396,6 +399,8 @@ def run_team(prompt: str, settings: Settings, client: ModelClient | None = None)
             facts["reproduction"] = team.reproduce(prompt, triage)
         facts["result"] = result = final_result(run)
         run.report = team.report(prompt, facts)
+        if result["verified"]:
+            result.update(held_back(run))
         run.final_text = render_report(run, result)
     except StopRun as stop:
         run.stopped = stop.reason
@@ -420,7 +425,31 @@ def render_report(run: AgentRun, result: dict[str, Any]) -> str:
         test_path=result.get("test_path"),
         test_code=result.get("test_code"),
         tighten=run.tighten if result["verified"] else "",
+        expected_failure=result.get("expected_failure", ""),
+        expected_note=result.get("expected_note", ""),
     )
+
+
+def held_back(run: AgentRun) -> dict[str, str]:
+    """The verified test marked as an expected failure, when it passes in the sandbox that way
+    on the current code (the backtests check that it then fails with the real fix)."""
+    from .expected_failure import mark
+    from .tools.sandbox import check_expected_failure
+
+    ok = [r["result"] for r in run.repro_results if r.get("status") == "ok"]
+    last = ok[-1] if ok else {}
+    repo_dir, path, code = last.get("repo_dir"), last.get("test_path"), last.get("test_code")
+    if not (repo_dir and path and code):
+        return {}
+    try:
+        marked = mark(Path(repo_dir), path, code)
+        if marked.code is None:
+            return {"expected_note": marked.note}
+        if not check_expected_failure(repo_dir, path, marked.code)["passes"]:
+            return {}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+    return {"expected_failure": marked.code, "expected_note": marked.note}
 
 
 def final_result(run: AgentRun) -> dict[str, Any]:

@@ -146,6 +146,10 @@ def test_verified_reproduction_end_to_end(workspace, settings):
     # The heading and the test come from the pipeline, not from the reporter's words.
     assert run.final_text.startswith("**REPRODUCED:** Verified reproduction")
     assert "def test_add():" in run.final_text and "python -m pytest" in run.final_text
+    # It also comes marked as a strict xfail, run in the sandbox, ready to commit today.
+    assert "Commit it now, marked as an expected failure" in run.final_text
+    assert "@pytest.mark.xfail(strict=True" in run.final_text
+    assert (workspace / "test_issue_repro_7.py").read_text() == GOOD_TEST  # the plain one is back
     assert run.report is not None and run.report["headline"].startswith("Verified")
     [attempt] = run.repro_results
     assert attempt["result"]["verdict"] == "reproduced"

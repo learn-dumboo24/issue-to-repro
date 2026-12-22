@@ -130,6 +130,23 @@ def run_reproduction(repo_dir: str, test_relpath: str, test_code: str) -> dict[s
     return result
 
 
+def check_expected_failure(repo_dir: str, test_relpath: str, marked_code: str) -> dict[str, Any]:
+    """Run the test marked as an expected failure where the plain one reproduced, then put the
+    plain one back. `passes` is whether every run passed, as it must while the bug is there."""
+    root = resolve_checkout(repo_dir)
+    target = (root / test_relpath).resolve()
+    pattern, described = test_name_rule(root)
+    if root not in target.parents or not pattern.match(target.name) or not target.is_file():
+        raise ValueError(f"{test_relpath!r} is not an existing {described} in the checkout")
+    plain = target.read_text(encoding="utf-8")
+    try:
+        target.write_text(marked_code, encoding="utf-8")
+        runs = list(_run_repeatedly(root, target)["runs"])
+    finally:
+        target.write_text(plain, encoding="utf-8")
+    return {"runs": runs, "passes": bool(runs) and all(r == "passed" for r in runs)}
+
+
 def run_on_older(
     root: Path, target: Path
 ) -> tuple[node.OlderVersion, list[RunOutcome], str] | None:
