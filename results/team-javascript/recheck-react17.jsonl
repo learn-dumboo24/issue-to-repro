@@ -1,0 +1,5 @@
+{"run": "run-9", "case_id": "pmndrs/jotai#1235", "react": "17.0.0", "testing_library": "12.1.4", "base": ["passed", "passed", "passed"], "fix": ["passed", "passed", "passed"], "note": "the bug shows only on React 18; on React 18 the test fails before the fix"}
+{"run": "run-10", "case_id": "pmndrs/jotai#1359", "react": "17.0.0", "testing_library": "12.1.4", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"]}
+{"run": "run-8", "case_id": "pmndrs/jotai#1956", "react": null, "note": "imports only jotai, no React"}
+{"run": "run-8", "case_id": "pmndrs/jotai#2014", "react": null, "note": "imports only jotai/vanilla, no React"}
+{"run": "run-9", "case_id": "pmndrs/jotai#2168", "react": null, "note": "imports only jotai/vanilla, no React"}
