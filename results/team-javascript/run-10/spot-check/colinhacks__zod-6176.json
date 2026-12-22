@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#6176", "verdict": "correct", "reason": "It reproduces the issue's exact example (z.string().length(4)) through the public API and checks both the too_small and too_big messages for 'exactly 4', which is what the issue asks for and what the fix produces; the substring match is not brittle and the old '>=4'/'<=4' wording fails it.", "edit": ""}

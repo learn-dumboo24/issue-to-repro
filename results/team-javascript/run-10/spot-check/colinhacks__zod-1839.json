@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#1839", "verdict": "correct", "reason": "It uses the issue's own schema and input through safeParse, and checks that the uncaught stringProp issue is still reported while the issue swallowed by .catch() on numberPropWithCatch is gone. It fails before the ZodCatch fix, passes after it, and a fix that dropped all issues would also fail it.", "edit": ""}

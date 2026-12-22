@@ -1,0 +1,1 @@
+{"case": "colinhacks/zod#1673", "verdict": "correct", "reason": "It uses the issue's own example (z.number().catch(fn).parse(10)) through the public API, asserts the parsed value and that the catch callback was never called, which is exactly what the maintainers' fix changes; it mirrors the maintainers' own test and follows the repo's test file conventions.", "edit": ""}
