@@ -1,0 +1,10 @@
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#8749", "test": "as written", "check": "jest", "base": ["passed"], "fix": ["passed"]}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#8749", "test": "review edit", "check": "tsd src/__typetest__", "base": ["failed"], "fix": ["passed"]}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#10734", "test": "as written", "check": "jest", "base": ["passed"], "fix": ["passed"]}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#10734", "test": "review edit", "check": "tsd src/__typetest__", "base": ["failed"], "fix": ["passed"]}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13129", "test": "as written", "check": "jest", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"]}
+{"run": "run-12", "case_id": "react-hook-form/react-hook-form#13129", "test": "review edit", "check": "jest", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"]}
+{"run": "run-12", "case_id": "TanStack/form#657", "test": "as written", "check": "vitest", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"]}
+{"run": "run-12", "case_id": "TanStack/form#657", "test": "as written", "check": "tsc --noEmit", "base": ["failed"], "fix": ["failed"]}
+{"run": "run-12", "case_id": "TanStack/form#657", "test": "review edit", "check": "vitest", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"]}
+{"run": "run-12", "case_id": "TanStack/form#657", "test": "review edit", "check": "tsc --noEmit", "base": ["passed"], "fix": ["passed"]}

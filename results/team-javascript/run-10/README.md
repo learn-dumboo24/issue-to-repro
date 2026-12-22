@@ -7,9 +7,9 @@ by its result (#34). Every agent runs on Claude Opus 5.5. A test counts as **ver
 it fails on the code before the fix and passes once the maintainers' real fix is applied.
 
 **23 of 29 claimed tests are confirmed by the real fix (79%, 95% CI 62% to 90%), at 2.7 minutes
-and $0.23 per issue at the median.** The run first scored 25; an AI-assisted review then found two tests
+and $0.23 per issue at the median.** The run first scored 25; a review then found two tests
 that passed only because the sandbox did not run them the way the project does
-([below](#ai-assisted-review)), and the sandbox now does. Four other misses are cases where the
+([below](#review)), and the sandbox now does. Four other misses are cases where the
 maintainers' fix did less than, or something other than, what the reporter asked
 ([below](#the-four-misses)). Over runs 7 to 10, 100 of 108 (93%, CI 86% to 96%); over runs 3 to
 10, 196 of 218 (90%, CI 85% to 93%), after the [recheck](../recheck-test-env/README.md) of earlier
@@ -67,7 +67,7 @@ have to be rewritten to the maintainers' choice before committing, so they count
 
 ## Bugs without a verified test (14 of 37)
 
-- **The four misses above, and luxon#665 and zod#3246 ([AI-assisted review](#ai-assisted-review)).**
+- **The four misses above, and luxon#665 and zod#3246 ([review](#review)).**
 - **Not reproduced (3): jotai#71, jotai#127, jotai#1156.** The reported errors did not occur on
   the checkout from the issue's description; the reports name the code and what the reporter
   would need to add.
@@ -82,9 +82,9 @@ Each of these, and each issue triaged as a feature request or question, has a re
 code involved and, for a possible bug, what is missing. All 20 pass the automatic check (the one
 usage question, luxon#649, is answered from the docs; the check now accepts that, #35).
 
-## AI-assisted review
+## Review
 
-This review was written with AI assistance (Claude), not by a person checking each test by hand. No human review has been done yet.
+Reviewed by Sanket Jha, with Claude.
 
 The same 20 confirmed tests the model's spot check judged were reviewed, each run on the
 code before the fix and with the real fix, and each suggested edit tested the same way. **16 are
@@ -133,5 +133,5 @@ result. The last two fail when the fix is broken the way the review broke it. Ro
 ## Spot check (model)
 
 A separate agent judged the same 20 as a maintainer would: 17 correct as written, 3 minor edits
-(zod#5842, zod#6193, dayjs#1061), 0 wrong. On this run it was more lenient than the AI-assisted review.
+(zod#5842, zod#6193, dayjs#1061), 0 wrong. On this run it was more lenient than the review.
 The verdicts are in [`spot-check/`](spot-check/).

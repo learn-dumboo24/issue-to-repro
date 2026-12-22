@@ -18,6 +18,10 @@ Two of the five misses come from the dataset, not from the test ([below](#the-fi
 runs 7 to 12, 167 of 184 (91%, CI 86% to 94%); over runs 3 to 12, 263 of 294 (89%, CI 85% to 92%).
 No confirmed test nearly copies the maintainers' own.
 
+**Of 20 confirmed tests reviewed, 9 are correct as written (45%), 11 need a small edit and none is
+wrong** ([review](#review)). Leaving out one style issue, components built without JSX, 16 of 20 are
+correct (80%). Either way that is under the 95% bar.
+
 | | Run 10 | Run 11 | Run 12 |
 |---|---|---|---|
 | Model, every agent | Opus 5.5 | Opus 5.6 | Opus 5.6 |
@@ -28,7 +32,8 @@ No confirmed test nearly copies the maintainers' own.
 | Confirmed by the real fix | 23 of 29 (79%) | 33 of 37 (89%) | **34 of 39 (87%)** |
 | Near-copies of the maintainers' test | 0 | 0 | 0 |
 | Bugs ending with a verified test | 23 of 37 (62%) | 33 of 38 (87%) | **34 of 39 (87%)** |
-| Correct as written, AI-assisted review of 20 | 16 | 17 | not done yet |
+| Correct as written, review of 20 | 16 | 16 | **9** |
+| The same, leaving out the JSX style issue | 16 | 17 | 16 |
 | Reports useful when no test was claimed (bar 4) | 20 of 20 | 10 of 11 | 7 of 7 |
 
 | Project | Issues | Installed | Bugs | Claimed | Confirmed |
@@ -129,16 +134,62 @@ minutes. So use this table to compare the two runs, not to judge the bar. Rows a
 [`cost-estimate.jsonl`](cost-estimate.jsonl) and
 [`cost-estimate-shipped-mix.jsonl`](cost-estimate-shipped-mix.jsonl).
 
+## Review
+
+Reviewed by Sanket Jha, with Claude.
+
+20 of the 34 confirmed tests (the spot check below says how they were drawn), each run on the code
+before the fix and with the real fix. **9 are correct as written, 11 need a small edit and none is
+wrong.** The review sheet's numbers are in brackets.
+
+**Eight component tests without JSX:** react-hook-form#10021 (5), #10131 (6), #10804 (8), #12108
+(9), #13129 (10) and #13505 (11), and TanStack/form#523 (16) and #1055 (18). They build components
+with nested `React.createElement` calls in `.ts` files, while these projects write component tests
+in JSX, in `.tsx` files. The edit is to rename the file and use JSX, and to keep the assertions,
+except in #13129. These rewrites were not run. The cause is the file name the tool suggested, fixed
+since ([below](#what-to-fix-in-the-tool)). **For seven of the eight this is the only problem, so
+without it 16 of 20 are correct as written.**
+
+**Four with another problem** (#13129 is in both groups):
+
+- **react-hook-form#8749 (4) and #10734 (7): type tests in the wrong place.** Both pass on the buggy
+  code under the project's Jest command, which does not check types; only the type check catches the
+  bug. The edit moves them to `src/__typetest__` and uses `expectType`, as the project's other type
+  tests do.
+- **react-hook-form#13129 (10): a limit that is too loose.** The bug causes 201 validations and the
+  real fix 1, but the test allows up to 99, so a partial fix with 51 still passes. The edit is
+  `expect(resolver.mock.calls.length).toBeLessThanOrEqual(5)`.
+- **TanStack/form#657 (17): a type error in the test file.** The test passes with the fix, but the
+  project's type check fails on it. The edit is
+  `form.setFieldValue('people[0].names[0]' as never, 'Leonardo5' as never)`.
+
+These four edits were run again for this write-up, and all hold: each fails before the fix and
+passes with it, the two type tests under the project's own `tsd` command. #657 has no type error
+after its edit, and none of the other 19 files has a type error of its own under its project's
+type check. Rows are in [`review-rerun.jsonl`](review-rerun.jsonl).
+
+The other nine are correct as written: jotai#1086, #1416 and #1815 (1 to 3), react-hook-form#13592
+(12), redux-toolkit#4267, #4749 and #5522 (13 to 15), and TanStack/form#2033 and #2054 (19, 20).
+The review found no near-copy of a maintainers' test.
+
+**What the review asks of the tool:**
+
+1. Fail a test whose own file has type errors under the project's type check.
+2. Put type-only tests where the project keeps its type tests.
+3. When a test uses a numeric limit, set it close to the fixed value, not just below the buggy one.
+
 ## Spot check (model)
 
 20 of the 34 confirmed tests, drawn at random in proportion to each project's count (9 React Hook
 Form, 5 TanStack Form, 3 Redux Toolkit, 3 jotai; seed 12), were judged by separate agents as a
 maintainer would: **18 correct as written, 2 with a small edit, none wrong.** Both edits
-(react-hook-form#10804 and #13129) ask for JSX in place of nested `createElement` calls. In runs 10
-and 11 the model was more lenient than the AI-assisted review, so this is not the figure for bar 1.
-Verdicts are in [`spot-check/`](spot-check/). The same 20 are on a review sheet for the owner, which
-does not show these verdicts. No human review has been done yet on any run; these 20 are waiting
-for the first.
+(react-hook-form#10804 and #13129) ask for JSX in place of nested `createElement` calls. Verdicts are in [`spot-check/`](spot-check/).
+
+**It was far more lenient than the review of the same 20, so 18 is not the figure for bar 1.** They
+agree on 11. It missed the type error in TanStack/form#657, passed react-hook-form#8749 and #10734
+although Jest alone can't fail them, and praised the bound in react-hook-form#13129 instead of
+asking for a tighter one. It also passed six of the eight component tests without JSX, calling it
+only a style difference in #10021.
 
 ## What to fix in the tool
 

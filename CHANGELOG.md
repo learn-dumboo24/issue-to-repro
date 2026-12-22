@@ -17,10 +17,12 @@ All notable changes are listed here. The format follows
   - Mining takes a fix's follow-up commits within 30 days (not backports or reverts) and leaves
     out issues labelled as not a bug. `datasets/react-hook-form.jsonl` is corrected to match.
   - A failed setup command's error keeps what it printed on stdout, where yarn gives the reason.
-- **The reviews of runs 9, 10 and 11 are AI-assisted, not human.** They were written with
-  Claude, and the README, product page, run write-ups and this changelog called them human
-  reviews or said a person reviewed the tests. The figures are unchanged (18, 16 and 17 of 20
-  correct as written). No human review has been done yet; run 12's 20 tests are waiting for one.
+- **The reviews of runs 9 to 12 are credited as "Reviewed by Sanket Jha, with Claude".** The
+  README, product page, run write-ups and this changelog had called the first three human reviews,
+  then AI-assisted. No review by a person alone has been done yet, which the 95% bar asks for.
+- **Run 11's review is 16 of 20 correct as written, not 17.** jotai#30 builds its component with
+  nested `createElement` calls in a `.ts` file, where jotai's own test uses JSX in `.tsx`, the same
+  small edit that run 12's review asks for. The confirmed count, 33 of 37, does not change.
 
 ### Added
 - **Tests also run on the oldest framework version the project's CI covers.** When CI tests an
@@ -28,8 +30,8 @@ All notable changes are listed here. The format follows
   and a reproduced test runs there too, in a copy. A test that passes with the fix only on the
   newer version is not confirmed by the fix check, and `try_fix` reports it to the reviewer;
   a bug that shows only on the newer version (jotai#1235) is fine. On jotai#1668, #1235 and
-  #1330 this gives the AI-assisted review's verdicts.
-- **From the AI-assisted review of run 11** (17 correct as written, 3 small edits, 0 wrong):
+  #1330 this gives the review's verdicts.
+- **From the review of run 11** (16 correct as written, 4 small edits, 0 wrong):
   - when the project's CI also tests an older React, Vue, Svelte or Preact than the checkout has,
     the run says so and the reviewer rejects assertions that hold only on the newer one
     (jotai#1668 expected a count only React 18 reaches);
@@ -116,14 +118,14 @@ All notable changes are listed here. The format follows
   281 confirmed tests so far, only jotai#2168 is flagged (86%, a run of 131).
 - JavaScript backtest 11 on 50 new issues (jotai, zod, dayjs), with every agent on Opus 5.6 and
   the project's own test command from the start: 33 of 37 claimed tests confirmed by the real fix
-  (89%), 33 of 38 bugs with a verified test, no near-copies. An AI-assisted review of 20 of the tests found 17
-  correct as written, 3 needing a small edit, 0 wrong; one of the three, jotai#1668, fails on
+  (89%), 33 of 38 bugs with a verified test, no near-copies. A review of 20 of the tests found 16
+  correct as written, 4 needing a small edit, 0 wrong; one of the four, jotai#1668, fails on
   React 17 with the real fix and no longer counts. Cost and time are over the bar: $0.68
   and 6.0 minutes of model time per issue at the median, or $0.57 and 5.6 minutes for the shipped
   mix ([`results/team-javascript/run-11/`](results/team-javascript/run-11/README.md)).
 - JavaScript backtest 10 on 50 new issues (jotai, zod, luxon, dayjs, valtio): 23 of 29 claimed
   tests confirmed by the real fix, no near-copies; $0.23 and 2.7 minutes of model time per issue
-  at the median. An AI-assisted review of 20 of the tests found 16 correct as written, 3 needing a small edit,
+  at the median. A review of 20 of the tests found 16 correct as written, 3 needing a small edit,
   1 wrong. Four misses are fixes that settled less than, or differently from, what the reporter
   asked; two are tests that only passed outside the project's own test command
   ([`results/team-javascript/run-10/`](results/team-javascript/run-10/README.md)).
@@ -132,7 +134,7 @@ All notable changes are listed here. The format follows
   ([`results/team-javascript/recheck-test-env/`](results/team-javascript/recheck-test-env/README.md)).
 - JavaScript backtest 9 on 50 new issues (zod, jotai, luxon, valtio): 28 of 29 claimed tests
   confirmed by the real fix, leaving out jotai#2168, whose test nearly copies the maintainers'
-  own; $0.26 and 3.2 minutes of model time per issue at the median. An AI-assisted review of 20
+  own; $0.26 and 3.2 minutes of model time per issue at the median. A review of 20
   of the tests found 18 correct as written, 2 needing a stronger assertion, 0 wrong
   ([`results/team-javascript/run-9/`](results/team-javascript/run-9/README.md)).
 - JavaScript backtest 8 on 50 issues from five repositories the team had never seen (luxon,
@@ -153,7 +155,7 @@ All notable changes are listed here. The format follows
 - **Tests that accept two outcomes are flagged for `tighten`.** The sandbox notes a test that passes
   on more than one outcome (a list of accepted results, an error thrown or only logged), so the
   reviewer names the assertion the maintainer tightens. Among all saved JavaScript tests the note
-  marks exactly the two run 11 tests the AI-assisted review edited for this (zod#2734, jotai#1347).
+  marks exactly the two run 11 tests the review edited for this (zod#2734, jotai#1347).
   A stricter rule, asking for one outcome, was tried on fresh runs of both and made each worse,
   so it is not used. Prompts no longer name the issues they were learned from.
 - README and the product bars bring in JavaScript run 11 and the open bugs run, and say plainly

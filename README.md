@@ -21,19 +21,20 @@ $0.27 and 4 minutes per issue at the median.** On JavaScript and TypeScript proj
 confirmed by the real fix (89%; 97%, 87%, 85%, 78%, 95%, 100%, 97%, 79%, 89%, 87%) and 469 of 497
 checkouts ran with no setup. The latest, run 12, is on three projects new to the team (React Hook
 Form, Redux Toolkit and TanStack Form) and jotai: 34 of 39 claims confirmed (87%) and 34 of 39 bugs
-with a verified test; two of the five misses come from the dataset, not the tests. Run 11, the
-first with the 5.6 models, had 33 of 37 confirmed, and an AI-assisted review found 17 of 20 of its
-tests correct as written, 3 needing a small edit and none wrong. One test that nearly copies the
-maintainers' own is left out of these counts.
+with a verified test; two of the five misses come from the dataset, not the tests. Of 20 of its
+tests reviewed, **9 are correct as written, 11 need a small edit and none is wrong**; 16 of 20 are
+correct leaving out one style issue, components built without JSX, which the tool has since
+addressed. Run 11, the first with the 5.6 models, had 33 of 37 confirmed and 16 of 20 correct as
+written. One test that nearly copies the maintainers' own is left out of these counts.
 
 **Measured on 10 fixed issues it had never seen** (jotai, TanStack Form and cattrs), the shipped
 models cost **$0.37 and took 2 minutes per issue at the median**, and the real fix confirmed all 9
 tests they claimed ([details](results/measured/README.md)).
 
 **Not met yet:** 95% of claimed tests correct as written (91% on the fix check over runs 7 to 12,
-and 17 of 20 on the last AI-assisted review; no human review has been done yet). On 25 open
-bugs with no fix yet, the team claimed 20 tests but only 2 were worth offering, mostly because it
-did not read the issues' comments; it does now.
+and 9 of 20 on the last review; no review by a person alone has been done yet). Runs 9 to 12 were
+reviewed by Sanket Jha, with Claude. On 25 open bugs with no fix yet, the team claimed 20 tests but
+only 2 were worth offering, mostly because it did not read the issues' comments; it does now.
 [Results and what went wrong](results/team-opus/README.md) ·
 [JavaScript results](results/team-javascript/run-12/README.md) ·
 [Cost and time estimate](results/team-opus/cost-and-time.md) ·
@@ -241,11 +242,11 @@ approval label.
   particular operating system are out of reach of the sandbox; they end as `setup_error`,
   `invalid` or `not_reproduced`.
 - **Public repositories only.**
-- **The trust number is checked against real fixes, and so far only by AI-assisted reviews.** A
-  test that the fix makes pass can still assert less than it should. AI-assisted reviews (written
-  with Claude) of 20 confirmed tests from each of JavaScript runs 9, 10 and 11 found 18, 16 and 17
-  correct as written, 2, 3 and 3 needing a small edit, 0, 1 and 0 wrong. No person has reviewed the
-  tests by hand yet; 20 from run 12 are waiting for that.
+- **The trust number is checked against real fixes, and by review only on samples.** A test that
+  the fix makes pass can still assert less than it should. 20 confirmed tests from each of
+  JavaScript runs 9, 10, 11 and 12 were reviewed by Sanket Jha, with Claude: 18, 16, 16 and 9 are
+  correct as written, 2, 3, 4 and 11 need a small edit, and 0, 1, 0 and 0 are wrong. No review by a
+  person alone has been done yet.
 - **The triage rules were adjusted on the same backtest issues**, so the reach gain from the
   current rules is an upper bound until it holds on new issues.
 - **Contamination:** fixed issues are public, so models may have seen them, maintainers' tests
