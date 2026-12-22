@@ -16,9 +16,9 @@ maintainers' real fix is applied.
 
 **33 of 37 claimed tests are confirmed by the real fix (89%, 95% CI 75% to 96%), and 33 of 38 bugs
 end with a verified test (87%). Cost and time are over the bar: $0.68 and 6.0 minutes per issue at
-the median, or $0.57 and 5.6 minutes for the shipped mix.** The run first scored 34; a human review
-then found one test that fails with the real fix on React 17, which jotai's CI also lists
-([below](#human-review)). Of 20 tests reviewed, 17 are correct as written, 3 need a small edit and
+the median, or $0.57 and 5.6 minutes for the shipped mix.** The run first scored 34; an AI-assisted
+review then found one test that fails with the real fix on React 17, which jotai's CI also lists
+([below](#ai-assisted-review)). Of 20 tests reviewed, 17 are correct as written, 3 need a small edit and
 none is wrong. Over runs 7 to 11, 133 of 145 (92%, CI 86% to 95%); over runs 3 to 11, 229 of 255
 (90%, CI 85% to 93%). No confirmed test nearly copies the maintainers' own.
 
@@ -33,7 +33,7 @@ none is wrong. Over runs 7 to 11, 133 of 145 (92%, CI 86% to 95%); over runs 3 t
 | Confirmed by the real fix | 28 of 29 (97%) | 23 of 29 (79%) | 33 of 37 (89%) |
 | Near-copies of the maintainers' test | 1 (left out) | 0 | 0 |
 | Bugs ending with a verified test | 28 of 36 (78%) | 23 of 37 (62%) | 33 of 38 (87%) |
-| Correct as written, human review of 20 | 18 | 16 | 17 |
+| Correct as written, AI-assisted review of 20 | 18 | 16 | 17 |
 | Reports useful when no test was claimed (bar 4) | 20 of 20 | 20 of 20 | 10 of 11 |
 
 | Repository | Issues | Installed | Bugs | Claimed | Confirmed |
@@ -52,7 +52,7 @@ checkout paths are replaced with `<checkout>`.
 ## The four misses
 
 The first three fail on the code before the fix, as they should, and still fail with the real fix.
-The fourth is jotai#1668, found by the [human review](#human-review).
+The fourth is jotai#1668, found by the [AI-assisted review](#ai-assisted-review).
 
 - **dayjs#831:** the reporter proposes a corrected Czech locale file, with `o %s` for the future.
   The maintainers wrote `za %s`. Four of the file's five tests pass with the fix; the one for the
@@ -113,9 +113,11 @@ would take the same steps, which this run did not test. Rows are in
 [`cost-estimate.jsonl`](cost-estimate.jsonl) and
 [`cost-estimate-shipped-mix.jsonl`](cost-estimate-shipped-mix.jsonl).
 
-## Human review
+## AI-assisted review
 
-The same 20 confirmed tests that the model's spot check judged were reviewed by hand, each run on
+This review was written with AI assistance (Claude), not by a person checking each test by hand. No human review has been done yet.
+
+The same 20 confirmed tests that the model's spot check judged were reviewed, each run on
 the code before the fix and with the real fix. **17 are correct as written (85%), 3 need a small
 edit and none is wrong.** That is still under the 95% bar. The three findings and their edits were
 run again for this write-up, and all hold: each edited test fails before the fix and passes with it.
@@ -156,14 +158,14 @@ runs (#1235, #1359, #1956, #2014 and #2168). Rows are in
 
 A separate agent judged the same 20 as a maintainer would:
 
-| Verdict | Human review | Model |
+| Verdict | AI-assisted review | Model |
 |---|---|---|
 | Correct as written | 17 | 19 |
 | Small edit | 3 (jotai#1668, zod#2734, jotai#1347) | 1 (zod#2734) |
 | Wrong | 0 | 0 |
 
 They agree on 18 of 20. The model found the zod#2734 edit and missed both jotai ones, so, as in
-run 10, it is more lenient than the human review. The verdicts are in [`spot-check/`](spot-check/).
+run 10, it is more lenient than the AI-assisted review. The verdicts are in [`spot-check/`](spot-check/).
 
 ## What to do next
 

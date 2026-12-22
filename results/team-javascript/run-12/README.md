@@ -28,7 +28,7 @@ No confirmed test nearly copies the maintainers' own.
 | Confirmed by the real fix | 23 of 29 (79%) | 33 of 37 (89%) | **34 of 39 (87%)** |
 | Near-copies of the maintainers' test | 0 | 0 | 0 |
 | Bugs ending with a verified test | 23 of 37 (62%) | 33 of 38 (87%) | **34 of 39 (87%)** |
-| Correct as written, owner's review of 20 | 16 | 17 | not done yet |
+| Correct as written, AI-assisted review of 20 | 16 | 17 | not done yet |
 | Reports useful when no test was claimed (bar 4) | 20 of 20 | 10 of 11 | 7 of 7 |
 
 | Project | Issues | Installed | Bugs | Claimed | Confirmed |
@@ -135,9 +135,10 @@ minutes. So use this table to compare the two runs, not to judge the bar. Rows a
 Form, 5 TanStack Form, 3 Redux Toolkit, 3 jotai; seed 12), were judged by separate agents as a
 maintainer would: **18 correct as written, 2 with a small edit, none wrong.** Both edits
 (react-hook-form#10804 and #13129) ask for JSX in place of nested `createElement` calls. In runs 10
-and 11 the model was more lenient than the owner's review, so this is not the figure for bar 1.
+and 11 the model was more lenient than the AI-assisted review, so this is not the figure for bar 1.
 Verdicts are in [`spot-check/`](spot-check/). The same 20 are on a review sheet for the owner, which
-does not show these verdicts.
+does not show these verdicts. No human review has been done yet on any run; these 20 are waiting
+for the first.
 
 ## What to fix in the tool
 

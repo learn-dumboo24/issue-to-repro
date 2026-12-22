@@ -1,5 +1,5 @@
 """Tests run the way the project's own test command runs them: its runner and config file, its
-system time zone, and, for date and time tests, a second zone. From a human review of run 10:
+system time zone, and, for date and time tests, a second zone. From the AI-assisted review of run 10:
 zod#3246 imported vitest where `npm test` runs jest, and luxon#665 passed only in UTC."""
 
 import json

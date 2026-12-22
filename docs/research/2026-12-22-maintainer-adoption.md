@@ -157,7 +157,7 @@ What I found in this repo (my reading, not a source):
      telling the fixer to drop the marker. Offer it as a patch in a folded section, not a PR.
    - Evidence: maintainers merged 8 of 12 AI tests but pushed back on strength and on project test
      utilities (ChaCo); Sentry, OpenHands and Astro deliver reproductions as branches or PRs;
-     Ganssle's strict-xfail practice; our own run 10 human review found the edits a maintainer
+     Ganssle's strict-xfail practice; our own run 10 AI-assisted review found the edits a maintainer
      would make were mostly about the project's runner and conventions.
    - Smallest first step: generate the marked version for each confirmed test in the backtest and
      check in the sandbox that it passes on the code before the fix and fails with the real fix.
