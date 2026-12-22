@@ -46,10 +46,13 @@ reporter     fills a structured report                    tool: submit_report
 
 | Agent | Default model | Why |
 |---|---|---|
-| Triager | Claude Haiku 5.5, low effort | Reading and labelling; cheap and quick |
-| Reproducer | Claude Opus 5.5, high effort | The hard part: a minimal test that fails for the reported reason |
-| Reviewer | Claude Opus 5.5, high effort | Catches tests that assert invented behaviour, mock internals or pin output the issue never stated |
-| Reporter | Claude Haiku 5.5, low effort | Fills fields; the comment itself is rendered in code |
+| Triager | Claude Sonnet 5.6, low effort | Reading and labelling |
+| Reproducer | Claude Opus 5.6, high effort | The hard part: a minimal test that fails for the reported reason |
+| Reviewer | Claude Opus 5.6, high effort | Catches tests that assert invented behaviour, mock internals or pin output the issue never stated |
+| Reporter | Claude Sonnet 5.6, low effort | Fills fields; the comment itself is rendered in code |
+
+The results below were measured with every agent on Claude Opus 5.5. The shipped mix moved to the
+5.6 models on Dec 22; run 11 is the first measurement with it.
 
 The order is fixed in code (`team.py`), not chosen by a model. **The verdict never comes from a
 model**: the sandbox decides whether a test reproduces, the reviewer can reject a test the sandbox

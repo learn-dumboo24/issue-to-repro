@@ -16,7 +16,7 @@ def run_cli(monkeypatch, *args: str) -> None:
 def test_dry_run_shows_the_team_without_calling_a_model(monkeypatch, capsys):
     run_cli(monkeypatch, "reproduce", "owner/name#12", "--checkout", "workspace/name", "--dry-run")
     out = capsys.readouterr().out
-    assert "triager (claude-haiku-5-5)" in out and "reproducer (claude-opus-5-5)" in out
+    assert "triager (claude-sonnet-5-6)" in out and "reproducer (claude-opus-5-6)" in out
 
 
 def test_reproduce_fetches_the_issue_and_runs_the_team(monkeypatch, capsys):
