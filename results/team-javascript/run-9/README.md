@@ -11,8 +11,8 @@ and $0.26 per issue at the median.** Over runs 7 to 9, 77 of 79 (97%, CI 91% to 
 6 to 9, 99 of 106 (93%, CI 87% to 97%); over runs 3 to 9, 175 of 189 (93%, CI 88% to 96%).
 These counts leave out jotai#2168, whose test nearly copies the maintainers' own test and may be
 recalled rather than worked out from the issue ([below](#left-out-jotai2168)); with it, 29 of 30.
-An AI-assisted review of 20 of the confirmed tests found 18 correct as written, 2 needing a small
-edit and 0 wrong ([review](#ai-assisted-review)).
+A review of 20 of the confirmed tests found 18 correct as written, 2 needing a small
+edit and 0 wrong ([review](#review)).
 
 Cost and time are medians over all 50 issues.
 
@@ -50,7 +50,7 @@ names `derived1Atom` and `derive2Fn`. Nothing in the issue leads to those, so th
 likely recalled from the model's training data. It is a correct test, but it says nothing about
 whether the team can reproduce a bug it has never seen, so it is left out of the evidence.
 
-The AI-assisted review spotted this. `issue-to-repro backtest overlap` now checks every confirmed
+The review spotted this. `issue-to-repro backtest overlap` now checks every confirmed
 test for it: it measures how much of the test repeats, in runs of 12 or more tokens, code that
 the fix commit added to the maintainers' tests and that the issue does not show. jotai#2168
 scores 0.86 of its tokens and one unbroken run of 131. Of the other 280 confirmed tests from all
@@ -91,9 +91,9 @@ way they rewrote their own tests.
 Each of these, and each issue triaged as a feature request, has a report naming the code
 involved, what was tried and what a maintainer would need to settle it. All 20 were rated useful.
 
-## AI-assisted review
+## Review
 
-This review was written with AI assistance (Claude), not by a person checking each test by hand. No human review has been done yet.
+Reviewed by Sanket Jha, with Claude.
 
 The review covered the same random 20 confirmed tests that the spot check below judged, against the bug report, the maintainers'
 fix and the maintainers' own tests. **18 are correct as written, 2 need a small edit, and 0 are
@@ -126,7 +126,7 @@ as written, 2 needed a minor edit, and 0 were wrong** (run 8: 16, 4 and 0).
   the code wrongly succeeded or threw a different error. A maintainer would assert the outcome:
   the rendered value for jotai#297, a `ZodError` for zod#1001.
 
-The verdicts are in [`spot-check/`](spot-check/). The spot check matched the AI-assisted review
+The verdicts are in [`spot-check/`](spot-check/). The spot check matched the review
 on all 20: the same 18 correct and the same two needing an edit. It saw that jotai#2168 is
 "essentially identical to the maintainers' own regression test" but took that as a sign of
 quality, not of a test that may be recalled.

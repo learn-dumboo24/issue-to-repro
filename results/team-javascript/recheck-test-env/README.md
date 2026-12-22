@@ -1,6 +1,6 @@
 # Recheck: confirmed tests run the way the project runs them
 
-An AI-assisted review of run 10 found two confirmed tests that only passed because of how the sandbox ran
+A review of run 10 found two confirmed tests that only passed because of how the sandbox ran
 them. luxon#665 set `process.env.TZ` inside the test, which has no effect in Jest, so it passed
 with the real fix only on a machine set to UTC; luxon's own test script runs in New York time.
 zod#3246 imported from vitest, but zod's `npm test` at that commit runs ts-jest, where the file

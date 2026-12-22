@@ -13,3 +13,4 @@
 {"run": "run-11", "case_id": "pmndrs/jotai#1347", "react": "17.0.0", "test": "review edit", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"]}
 {"run": "run-11", "case_id": "pmndrs/jotai#1347", "react": "18.2.0", "test": "review edit", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"]}
 {"run": "run-11", "case_id": "colinhacks/zod#2734", "test": "review edit", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"]}
+{"run": "run-11", "case_id": "pmndrs/jotai#30", "test": "review edit", "base": ["failed", "failed", "failed"], "fix": ["passed", "passed", "passed"]}
