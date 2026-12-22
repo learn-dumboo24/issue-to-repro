@@ -7,6 +7,10 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **A rehearsal of `/repro` in CI** (`.github/workflows/rehearse.yml`). It runs /repro's own steps
+  (now shared in `.github/actions/reproduce`) on #41 of this repository, luxon#728 and zod#6200
+  with canned model replies sent through the real SDK code: the install, the Docker sandbox and
+  the run page are real, and a hand-written failing test must come out verified. No key, no cost.
 - **The run page shows what a run cost.** The `/repro` summary gives the model cost (at most)
   and the team's time; the comment posted on the issue does not.
 - **A trial on your own fixed issues** (`examples/issue-to-repro-trial.yml`,
@@ -253,6 +257,9 @@ All notable changes are listed here. The format follows
 - Ruff no longer formats `results/`: code blocks in run outputs must stay as produced.
 
 ### Fixed
+- Coverage is off in every Python reproduction (`-p no:cov`, and pytest-cov's options taken out
+  of `addopts`): pytest-cov wrote `.coverage` into the checkout, which the Docker sandbox mounts
+  read-only, so every run failed. The rehearsal of #41 found this.
 - A Python project whose pytest `addopts` name a plugin its test environment lacks (`--cov`
   without pytest-cov) no longer fails every test run: the run is repeated without just those
   options, and the output says so. A project's `dev` dependency group is installed when it has no

@@ -200,6 +200,12 @@ def build_parser() -> argparse.ArgumentParser:
     action_run.add_argument("--event", required=True, help="The event file ($GITHUB_EVENT_PATH)")
     action_run.add_argument("--checkout", required=True, help="The repository's checkout")
     action_run.add_argument("--out", required=True, help="Folder for result.json and summary.md")
+    action_run.add_argument(
+        "--rehearse",
+        metavar="SCRIPT",
+        help="Rehearse with canned model replies from this script (no API key, no cost); "
+        "fails unless the hand-written test is verified",
+    )
     action_comment = action_commands.add_parser(
         "comment", help="Print the issue comment for a stored result"
     )
@@ -709,24 +715,36 @@ def _action(args: argparse.Namespace) -> None:
         print(action.comment_body(stored, request.actor))
         return
 
+    from collections.abc import Callable
+
     from .backtest.checkout import install_checkout
-    from .backtest.runner import run_prompt_team
-    from .config import get_settings
+    from .backtest.runner import AgentRun, run_prompt_team
+    from .config import Settings, get_settings
 
     settings = get_settings()
     checkout = Path(args.checkout).resolve()
+    run_prompt: Callable[[str, Settings], AgentRun] = run_prompt_team
+    if args.rehearse:
+        from . import rehearsal
+
+        run_prompt = rehearsal.run_prompt(rehearsal.load_script(Path(args.rehearse)), checkout)
     ran = action.run_issue(
         request,
         checkout,
         settings,
         install=install_checkout,
-        run_prompt=run_prompt_team,
+        run_prompt=run_prompt,
     )
     out = Path(args.out)
     action.write_result(ran, out)
     text = action.summary(asdict(ran))
     (out / "summary.md").write_text(text + "\n", encoding="utf-8")
     print(text)
+    if args.rehearse and not ran.verified:
+        raise SystemExit(
+            f"rehearsal failed: the hand-written test was not verified (verdict {ran.verdict}, "
+            f"stopped {ran.stopped})"
+        )
 
 
 def _serve(host: str, port: int) -> None:

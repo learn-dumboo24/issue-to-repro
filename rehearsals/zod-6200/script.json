@@ -1,0 +1,23 @@
+{
+ "triage": {
+  "label": "bug",
+  "evidence": "the issue's own steps",
+  "summary": "rehearsal of colinhacks/zod#6200",
+  "locations": [
+   "packages/zod/src/v4/classic/from-json-schema.ts"
+  ],
+  "missing": ""
+ },
+ "test_path": "packages/zod/src/v4/classic/tests/issue-repro-6200.test.ts",
+ "test_file": "issue-repro-6200.test.ts",
+ "report": {
+  "outcome": "reproduced",
+  "headline": "Rehearsal of colinhacks/zod#6200.",
+  "locations": [
+   "packages/zod/src/v4/classic/from-json-schema.ts"
+  ],
+  "tried": "",
+  "missing": [],
+  "questions": []
+ }
+}

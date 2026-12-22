@@ -1,0 +1,23 @@
+{
+ "triage": {
+  "label": "bug",
+  "evidence": "the issue's own steps",
+  "summary": "rehearsal of moment/luxon#728",
+  "locations": [
+   "src/interval.js:120-175"
+  ],
+  "missing": ""
+ },
+ "test_path": "test/interval/issue-repro-728.test.js",
+ "test_file": "issue-repro-728.test.js",
+ "report": {
+  "outcome": "reproduced",
+  "headline": "Rehearsal of moment/luxon#728.",
+  "locations": [
+   "src/interval.js:120-175"
+  ],
+  "tried": "",
+  "missing": [],
+  "questions": []
+ }
+}

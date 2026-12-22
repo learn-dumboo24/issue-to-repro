@@ -239,15 +239,52 @@ def _check_other_zones(
 def _run_once(root: Path, target: Path, timeout_s: int) -> tuple[RunOutcome, str]:
     if node.is_node_checkout(root):
         return _run_node_once(root, target, timeout_s)
-    outcome, output = _run_pytest_once(root, target, timeout_s)
-    options = addopts_without(root, unrecognized_arguments(output))
+    # Coverage is off: a reproduction needs none, and pytest-cov writes its data file into the
+    # checkout, which the Docker sandbox mounts read-only.
+    base = ["-p", "no:cov"]
+    kept = addopts_without_coverage(root)
+    if kept is not None:
+        base += ["-o", f"addopts={kept}"]
+    outcome, output = _run_pytest_once(root, target, timeout_s, base)
+    options = addopts_without(root, unrecognized_arguments(output), kept)
     if outcome is RunOutcome.ERROR and options is not None:
-        # The project's addopts name a plugin its test environment lacks (often --cov without
-        # pytest-cov): run again without just those options, and say so in the output.
-        outcome, output = _run_pytest_once(root, target, timeout_s, ["-o", f"addopts={options}"])
+        # The project's addopts name a plugin its test environment lacks: run again without just
+        # those options, and say so in the output.
+        retry = ["-p", "no:cov", "-o", f"addopts={options}"]
+        outcome, output = _run_pytest_once(root, target, timeout_s, retry)
         note = f"[ran with addopts={options!r}: the rest need a plugin that is not installed]"
         output = f"{note}\n{output}"
     return outcome, output
+
+
+# pytest-cov's options; those marked take a value, given as `--opt value` or `--opt=value`.
+_COVERAGE_OPTIONS = {"--cov": True, "--cov-report": True, "--cov-config": True,
+                     "--cov-fail-under": True, "--cov-append": False, "--cov-branch": False,
+                     "--cov-context": True, "--no-cov": False, "--no-cov-on-fail": False}  # fmt: skip
+
+
+def addopts_without_coverage(root: Path) -> str | None:
+    """The project's addopts minus pytest-cov's options, or None if they have none."""
+    addopts = project_addopts(root)
+    if not addopts:
+        return None
+    try:
+        tokens = shlex.split(addopts)
+    except ValueError:
+        return None
+    kept: list[str] = []
+    skip_value = False
+    for token in tokens:
+        if skip_value:
+            skip_value = False
+            if not token.startswith("-"):
+                continue
+        name = token.split("=", 1)[0]
+        if name in _COVERAGE_OPTIONS:
+            skip_value = _COVERAGE_OPTIONS[name] and "=" not in token
+            continue
+        kept.append(token)
+    return shlex.join(kept) if len(kept) < len(tokens) else None
 
 
 # pytest's usage error for options it does not know, e.g. from addopts naming a missing plugin.
@@ -295,10 +332,10 @@ def _ini_addopts(path: Path, section: str) -> str | None:
     return None
 
 
-def addopts_without(root: Path, unknown: list[str]) -> str | None:
-    """The project's addopts minus the options pytest did not recognize, or None if none of
-    the unrecognized options come from addopts (then a rerun would fail the same way)."""
-    addopts = project_addopts(root)
+def addopts_without(root: Path, unknown: list[str], addopts: str | None = None) -> str | None:
+    """The addopts (by default the project's) minus the options pytest did not recognize, or
+    None if none of the unrecognized options come from them (a rerun would fail the same way)."""
+    addopts = addopts if addopts is not None else project_addopts(root)
     if not unknown or not addopts:
         return None
     try:
